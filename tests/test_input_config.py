@@ -4,24 +4,60 @@ import pytest
 
 from src.input_config import (
     DEFAULT_ROUTE,
-    DEFAULT_YEARS,
+    DEFAULT_YEAR,
     ActorConfig,
     validate_input,
 )
 
 
 def test_validate_input_usa_valores_por_defecto_si_entrada_es_none_o_vacia() -> None:
-    assert validate_input(None) == ActorConfig(
-        route=DEFAULT_ROUTE, years=DEFAULT_YEARS
+    expected = ActorConfig(
+        route=DEFAULT_ROUTE, start_year=DEFAULT_YEAR, end_year=DEFAULT_YEAR
     )
-    assert validate_input({}) == ActorConfig(
-        route=DEFAULT_ROUTE, years=DEFAULT_YEARS
-    )
+    assert validate_input(None) == expected
+    assert validate_input({}) == expected
+    assert expected.years == (DEFAULT_YEAR,)
 
 
-def test_validate_input_normaliza_ruta_y_deduplica_anios() -> None:
-    config = validate_input({"route": " sectores ", "years": [2024, 2025, 2024]})
-    assert config == ActorConfig(route="SECTORES", years=(2024, 2025))
+def test_validate_input_rango_anios_y_filtros_municipalidades() -> None:
+    config = validate_input(
+        {
+            "route": " municipalidades ",
+            "startYear": 2024,
+            "endYear": 2025,
+            "departments": [" amazonas ", "Lima", "AMAZONAS"],
+            "provinces": [" chachapoyas "],
+            "maxItems": 50,
+        }
+    )
+    assert config == ActorConfig(
+        route="MUNICIPALIDADES",
+        start_year=2024,
+        end_year=2025,
+        departments=("AMAZONAS", "LIMA"),
+        provinces=("CHACHAPOYAS",),
+        max_items=50,
+    )
+    assert config.years == (2024, 2025)
+
+
+def test_validate_input_sectores_y_anio_final_implicito() -> None:
+    config = validate_input(
+        {
+            "route": "SECTORES",
+            "startYear": 2024,
+            "sectors": ["01: PRESIDENCIA"],
+            "pliegos": ["001: PCM"],
+        }
+    )
+    assert config == ActorConfig(
+        route="SECTORES",
+        start_year=2024,
+        end_year=2024,
+        sectors=("01: PRESIDENCIA",),
+        pliegos=("001: PCM",),
+    )
+    assert config.years == (2024,)
 
 
 @pytest.mark.parametrize("payload", ["texto", 123, ["MUNICIPALIDADES"]])
@@ -33,22 +69,83 @@ def test_validate_input_rechaza_entrada_no_diccionario(payload: object) -> None:
 @pytest.mark.parametrize("route", ["", "   ", None, 123, "GOBIERNOS REGIONALES"])
 def test_validate_input_rechaza_rutas_invalidas(route: object) -> None:
     with pytest.raises(ValueError):
-        validate_input({"route": route, "years": [2025]})
+        validate_input({"route": route, "startYear": 2025, "endYear": 2025})
 
 
 @pytest.mark.parametrize(
-    "years",
+    ("start_year", "end_year"),
     [
-        [],
-        None,
-        2025,
-        "2025",
-        [True],
-        ["2025"],
-        [1999],
-        [2101],
+        (2025, 2024),
+        (1999, 2025),
+        (2025, 2101),
+        (True, 2025),
+        (2025, False),
+        ("2025", 2025),
+        (2025, None),
+        (None, 2025),
     ],
 )
-def test_validate_input_rechaza_anios_invalidos(years: object) -> None:
+def test_validate_input_rechaza_rango_anios_invalido(
+    start_year: object, end_year: object
+) -> None:
     with pytest.raises(ValueError):
-        validate_input({"route": "MUNICIPALIDADES", "years": years})
+        validate_input(
+            {
+                "route": "MUNICIPALIDADES",
+                "startYear": start_year,
+                "endYear": end_year,
+            }
+        )
+
+
+@pytest.mark.parametrize(
+    "payload",
+    [
+        {"route": "MUNICIPALIDADES", "sectors": ["01: PRESIDENCIA"]},
+        {"route": "MUNICIPALIDADES", "pliegos": ["001: PCM"]},
+        {"route": "SECTORES", "departments": ["LIMA"]},
+        {"route": "SECTORES", "provinces": ["LIMA"]},
+    ],
+)
+def test_validate_input_rechaza_filtros_cruzados_entre_rutas(
+    payload: dict[str, object],
+) -> None:
+    with pytest.raises(ValueError, match="no aplican para la ruta"):
+        validate_input(payload)
+
+
+@pytest.mark.parametrize(
+    ("payload", "expected_msg"),
+    [
+        (
+            {"route": "MUNICIPALIDADES", "provinces": ["CHACHAPOYAS"]},
+            "departments",
+        ),
+        (
+            {"route": "SECTORES", "pliegos": ["001: PCM"]},
+            "sectors",
+        ),
+    ],
+)
+def test_validate_input_rechaza_dependencia_jerarquica_incompleta(
+    payload: dict[str, object], expected_msg: str
+) -> None:
+    with pytest.raises(ValueError, match=expected_msg):
+        validate_input(payload)
+
+
+@pytest.mark.parametrize(
+    "bad_filter",
+    ["LIMA", 123, [""], ["   "], [123]],
+)
+def test_validate_input_rechaza_filtros_con_formato_invalido(
+    bad_filter: object,
+) -> None:
+    with pytest.raises(ValueError):
+        validate_input({"route": "MUNICIPALIDADES", "departments": bad_filter})
+
+
+@pytest.mark.parametrize("max_items", [0, -5, True, "10", 1.5])
+def test_validate_input_rechaza_max_items_invalido(max_items: object) -> None:
+    with pytest.raises(ValueError, match="maxItems"):
+        validate_input({"route": "MUNICIPALIDADES", "maxItems": max_items})

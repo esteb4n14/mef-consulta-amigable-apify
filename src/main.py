@@ -7,8 +7,42 @@ from apify import Actor
 from .input_config import ActorConfig, validate_input
 
 
+def format_config_summary(config: ActorConfig) -> str:
+    """Construye un resumen legible para usuarios no técnicos."""
+    years_text = (
+        str(config.start_year)
+        if config.start_year == config.end_year
+        else f"{config.start_year}-{config.end_year}"
+    )
+
+    active_filters: list[str] = []
+    for label, values in (
+        ("Departamentos", config.departments),
+        ("Provincias", config.provinces),
+        ("Sectores", config.sectors),
+        ("Pliegos", config.pliegos),
+    ):
+        if values:
+            active_filters.append(f"{label}: {', '.join(values)}")
+
+    filters_text = (
+        "; ".join(active_filters)
+        if active_filters
+        else "Sin filtros (extracción completa)"
+    )
+    limit_text = (
+        f" | Límite: {config.max_items}"
+        if config.max_items is not None
+        else ""
+    )
+    return (
+        f"Ruta: {config.route} | Años: {years_text} | "
+        f"Filtros: {filters_text}{limit_text}"
+    )
+
+
 async def run_with_actor(actor: Any) -> ActorConfig | None:
-    """Lee y valida la entrada del Actor y registra su estado inicial."""
+    """Lee y valida la entrada del Actor y registra su configuración."""
     actor.log.info("Iniciando Actor MEF Consulta Amigable...")
     raw_input = await actor.get_input()
 
@@ -20,15 +54,13 @@ async def run_with_actor(actor: Any) -> ActorConfig | None:
         await actor.fail(status_message=message)
         return None
 
-    years_text = ", ".join(str(year) for year in config.years)
-    actor.log.info(
-        f"Configuración validada. Ruta: {config.route} | Años: [{years_text}]"
-    )
+    summary = format_config_summary(config)
+    actor.log.info(f"Configuración validada. {summary}")
     await actor.set_status_message(
-        f"Esqueleto MEF inicializado ({config.route}: {years_text}). "
+        f"Configuración MEF validada ({summary}). "
         "Extracción pendiente de implementación en siguientes historias."
     )
-    actor.log.info("Ejecución inicial del esqueleto del Actor finalizada correctamente.")
+    actor.log.info("Ejecución del Actor finalizada correctamente.")
     return config
 
 

@@ -40,20 +40,44 @@ class _FakeActor:
 
 
 @pytest.mark.asyncio
-async def test_run_with_actor_valido_registra_estado() -> None:
-    actor = _FakeActor({"route": "SECTORES", "years": [2024, 2025]})
+async def test_run_with_actor_valido_registra_filtros_y_limite() -> None:
+    actor = _FakeActor(
+        {
+            "route": "SECTORES",
+            "startYear": 2024,
+            "endYear": 2025,
+            "sectors": ["EDUCACION"],
+            "maxItems": 25,
+        }
+    )
 
     config = await run_with_actor(actor)
 
-    assert config == ActorConfig(route="SECTORES", years=(2024, 2025))
+    assert config == ActorConfig(
+        route="SECTORES",
+        start_year=2024,
+        end_year=2025,
+        sectors=("EDUCACION",),
+        max_items=25,
+    )
     assert not actor.failed_messages
     assert len(actor.status_messages) == 1
-    assert "SECTORES: 2024, 2025" in actor.status_messages[0]
+    assert "Ruta: SECTORES" in actor.status_messages[0]
+    assert "Años: 2024-2025" in actor.status_messages[0]
+    assert "Sectores: EDUCACION" in actor.status_messages[0]
+    assert "Límite: 25" in actor.status_messages[0]
 
 
 @pytest.mark.asyncio
-async def test_run_with_actor_invalido_marca_fallo() -> None:
-    actor = _FakeActor({"route": "OTRA", "years": [2025]})
+async def test_run_with_actor_combinacion_invalida_marca_fallo() -> None:
+    actor = _FakeActor(
+        {
+            "route": "MUNICIPALIDADES",
+            "startYear": 2025,
+            "endYear": 2025,
+            "sectors": ["SALUD"],
+        }
+    )
 
     config = await run_with_actor(actor)
 
@@ -71,7 +95,14 @@ async def test_main_con_almacenamiento_local_apify(
     kvs_dir = storage_dir / "key_value_stores" / "default"
     kvs_dir.mkdir(parents=True)
     (kvs_dir / "INPUT.json").write_text(
-        json.dumps({"route": "MUNICIPALIDADES", "years": [2025]}),
+        json.dumps(
+            {
+                "route": "MUNICIPALIDADES",
+                "startYear": 2024,
+                "endYear": 2025,
+                "departments": ["AMAZONAS"],
+            }
+        ),
         encoding="utf-8",
     )
 

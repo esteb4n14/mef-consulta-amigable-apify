@@ -45,7 +45,7 @@
 - Se documentan los comandos para ejecutar y probar.
 
 #### MEF-02 — Definir el formulario de entrada
-**Estado:** PROPUESTA  
+**Estado:** HECHA  
 **Objetivo:** permitir que un usuario configure una extracción sin editar código.
 
 **Criterios de aceptación propuestos:**

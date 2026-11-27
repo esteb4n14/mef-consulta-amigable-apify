@@ -59,4 +59,8 @@ Adaptar el repositorio `AlexEvanan/Web-Scraping-Consulta-Amigable-MEF` para conv
   - Se inicializó Git independiente en `C:\Users\PJUDICIAL\Desktop\MEF` con `.gitignore` excluyendo `Web-Scraping-Consulta-Amigable-MEF/`, `.venv_pkgs/` y `storage/`.
   - Se verificó que `.\.venv\Scripts\python.exe` falla en este equipo Windows al cargar `_ssl`/`_ctypes` (`ERROR_DLL_INIT_FAILED`); como alternativa local reproducible se instalaron `apify==4.3.0`, `pytest==9.2.0` y `pytest-asyncio==1.5.0` en `.venv_pkgs/` usando `PYTHONPATH=.\.venv_pkgs;.`.
   - Se validó construcción y ejecución en contenedor `apify/actor-python:3.13` (`Dockerfile`), `21` pruebas en `pytest` y smoke test local sin acceso al portal MEF.
-- Siguiente paso: refinar `MEF-02` (definir el formulario de entrada completo del Actor).
+- Se completó `MEF-02` (formulario de entrada completo para usuarios no técnicos):
+  - `.actor/input_schema.json` y `src/input_config.py` ahora soportan `route`, `startYear`, `endYear`, filtros opcionales (`departments`, `provinces` para `MUNICIPALIDADES`; `sectors`, `pliegos` para `SECTORES`) y `maxItems`.
+  - Se validan rangos de años, dependencias jerárquicas (`provinces` requiere `departments`, `pliegos` requiere `sectors`) y combinaciones cruzadas entre rutas rechazándolas con error claro.
+  - Se verificaron `38` pruebas unitarias en `pytest`, smoke test local de `python -m src` y validación JSON sin cambios fuera del alcance.
+- Siguiente paso: refinar `MEF-03` (ejecución de extracción de Municipalidades en Selenium sobre Apify).

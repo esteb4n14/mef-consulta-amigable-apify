@@ -4,9 +4,11 @@
   "schemaVersion": 1,
   "properties": {
     "route": {
+      "sectionCaption": "Configuración principal",
+      "sectionDescription": "Selecciona la jerarquía del portal MEF y el rango de años fiscales a consultar.",
       "title": "Ruta de extracción",
       "type": "string",
-      "description": "Jerarquía del portal MEF a consultar: Municipalidades o Sectores.",
+      "description": "Nivel de gobierno del portal MEF Consulta Amigable a extraer.",
       "enum": ["MUNICIPALIDADES", "SECTORES"],
       "enumTitles": [
         "Municipalidades (Gobiernos Locales)",
@@ -15,18 +17,77 @@
       "default": "MUNICIPALIDADES",
       "editor": "select"
     },
-    "years": {
-      "title": "Años a consultar",
+    "startYear": {
+      "title": "Año inicial",
+      "type": "integer",
+      "description": "Primer año fiscal a consultar (por ejemplo, 2024).",
+      "default": 2025,
+      "minimum": 2000,
+      "maximum": 2100,
+      "editor": "number"
+    },
+    "endYear": {
+      "title": "Año final",
+      "type": "integer",
+      "description": "Último año fiscal a consultar. Debe ser mayor o igual al año inicial.",
+      "default": 2025,
+      "minimum": 2000,
+      "maximum": 2100,
+      "editor": "number"
+    },
+    "departments": {
+      "sectionCaption": "Filtros opcionales — Municipalidades",
+      "sectionDescription": "Aplica estos filtros únicamente si elegiste la ruta Municipalidades. Déjalos vacíos para consultar todo el país.",
+      "title": "Departamentos",
       "type": "array",
-      "description": "Lista de años fiscales a consultar en formato JSON (ejemplo: [2025]).",
-      "editor": "json",
+      "description": "Lista opcional de departamentos a consultar (ej. AMAZONAS, LIMA).",
+      "editor": "stringList",
+      "default": [],
       "items": {
-        "type": "integer",
-        "minimum": 2000,
-        "maximum": 2100
-      },
-      "default": [2025]
+        "type": "string"
+      }
+    },
+    "provinces": {
+      "title": "Provincias",
+      "type": "array",
+      "description": "Lista opcional de provincias a consultar. Requiere indicar al menos un departamento.",
+      "editor": "stringList",
+      "default": [],
+      "items": {
+        "type": "string"
+      }
+    },
+    "sectors": {
+      "sectionCaption": "Filtros opcionales — Sectores",
+      "sectionDescription": "Aplica estos filtros únicamente si elegiste la ruta Sectores. Déjalos vacíos para consultar todos los sectores.",
+      "title": "Sectores",
+      "type": "array",
+      "description": "Lista opcional de sectores del Gobierno Nacional a consultar.",
+      "editor": "stringList",
+      "default": [],
+      "items": {
+        "type": "string"
+      }
+    },
+    "pliegos": {
+      "title": "Pliegos",
+      "type": "array",
+      "description": "Lista opcional de pliegos a consultar. Requiere indicar al menos un sector.",
+      "editor": "stringList",
+      "default": [],
+      "items": {
+        "type": "string"
+      }
+    },
+    "maxItems": {
+      "sectionCaption": "Opciones de ejecución",
+      "sectionDescription": "Controles opcionales para limitar el tamaño de la extracción durante pruebas.",
+      "title": "Límite máximo de registros (opcional)",
+      "type": "integer",
+      "description": "Cantidad máxima de registros a extraer. Déjalo vacío para extraer sin límite.",
+      "minimum": 1,
+      "editor": "number"
     }
   },
-  "required": ["route", "years"]
+  "required": ["route", "startYear", "endYear"]
 }
