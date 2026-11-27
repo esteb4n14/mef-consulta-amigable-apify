@@ -1,0 +1,10 @@
+.git/
+.venv/
+.venv_pkgs/
+.pytest_cache/
+__pycache__/
+*.pyc
+storage/
+apify_storage/
+.agents/
+Web-Scraping-Consulta-Amigable-MEF/

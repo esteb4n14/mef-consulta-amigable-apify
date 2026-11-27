@@ -1,0 +1,62 @@
+# Memoria del proyecto MEF
+
+> Archivo de estado. Mantenerlo breve, verificable y actualizado. No duplicar aquí todas las instrucciones de `AGENTS.md`.
+
+## Objetivo
+
+Adaptar el repositorio `AlexEvanan/Web-Scraping-Consulta-Amigable-MEF` para convertirlo en un Actor de Apify sencillo de configurar y utilizar por personas sin conocimientos técnicos.
+
+## Contexto confirmado
+
+- El proyecto de origen es un scraper Python basado en Selenium para el portal MEF Consulta Amigable (`https://apps5.mineco.gob.pe/transparencia/mensual/`).
+- Se clonó una copia de referencia en `Web-Scraping-Consulta-Amigable-MEF/` (rama `main`, commit `821fa4d`, remoto `upstream` con `push` deshabilitado).
+- El código de origen (`02_src/`) separa configuración, scraping y limpieza en `a_config.py`, `b_scraper.py` y `c_cleaner.py`, más un notebook exploratorio `d_analysis.ipynb`.
+- Las dos rutas implementadas en `ROUTES` son:
+  - **MUNICIPALIDADES:** `level_1..4` (Gobierno Local → Municipalidades) → `level_5` (Departamento, iterable) → `level_6` (Provincia, iterable) → `level_7` (Municipalidad, tabla `ctl00_CPH1_Mt0`).
+  - **SECTORES:** `level_1..2` (Gobierno Nacional) → `level_3` (Sector, iterable) → `level_4` (Pliego, iterable) → `level_5` (Ejecutora, tabla `ctl00_CPH1_Mt0`).
+- El flujo original es secuencial en disco (`b_scraper.py` genera XLSX crudos en `01_data/01_raw/` y `c_cleaner.py` genera `PROCESADO_*.xlsx` en `01_data/02_processed/`).
+- En la máquina local se verificó Python 3.13.17, Git 2.56.1 y Docker 28.3.2 en `PATH`; `apify.cmd` y `npm.cmd` existen en `%APPDATA%\npm` pero `node`/`apify` no están en el `PATH` actual de la shell.
+- El usuario desea aprender y trabajar con agentes de IA durante la transformación.
+
+## Metodología acordada
+
+- Ingeniería inversa antes de modificar.
+- Vertical Slice Development.
+- AI Pair Programming.
+- TDD selectivo.
+- Backlog ligero; refinar solamente la historia activa.
+- Cambios pequeños, revisión de `git diff` y commits frecuentes.
+
+## Decisiones confirmadas
+
+- El resultado esperado es un Actor de Apify, no una aplicación web independiente.
+- No se requiere una base de datos ni un backend propio para el alcance inicial.
+- Se recomienda conservar Selenium inicialmente dentro de Docker Apify para reutilizar selectores y lógica validada antes de evaluar migraciones (sin decisión definitiva cerrada hasta probar compatibilidad).
+- La auditoría técnica inicial (`MEF-00`) quedó completada y aprobada sin modificar el código original.
+
+## Hipótesis y aspectos por verificar
+
+- Compatibilidad real de Selenium + Chrome/ChromeDriver con la imagen Docker de Apify y Python 3.13.
+- Vigencia actual de selectores (`frame0`, `ctl00_CPH1_*`, filas `tr{i}`) y comportamiento de `driver.back()` en el portal MEF en vivo.
+- Formato final de los registros y estrategia de publicación incremental en Dataset de Apify.
+- Parámetros definitivos que deben exponerse en el formulario de entrada del Actor.
+- Dependencias definitivas fijadas y verificadas en Python 3.13.
+
+## Hallazgos técnicos confirmados (auditoría MEF-00)
+
+- `02_src/a_config.py`: URL, `YEARS = list(range(2024, 2026))`, `GLOBAL_SELECTORS` (`ctl00_CPH1_DrpYear`, `frame0`), `ROUTES`, `FILE_CONFIGS` y `CLEANING_CONFIGS`. Acoplado a `os.getcwd()` y a `03_config/chromedriver/chromedriver.exe` (binario Windows).
+- `02_src/b_scraper.py`: Selenium sin `--headless`, selección interactiva por `input()` (`select_route`), navegación recursiva (`navigate_levels`) con `driver.back()`, acumulación completa en RAM y doble guardado en `except` + `finally` (sobrescribe el archivo final con datos parciales si ocurre error); recursión ilimitada ante `StaleElementReferenceException`; `switch_to_frame` silencia excepciones.
+- `02_src/c_cleaner.py`: lee XLSX/CSV, divide columnas compuestas (`split_column` convierte a `str`), asume `Año` en columna 0 y conversión numérica fija sobre `df.columns[-8:]`.
+- `requirements.txt` fija `pandas==2.2.3`, `numpy==2.2.2`, `openpyxl==3.1.5`, `selenium==4.28.1`, `requests==2.32.3` (desarrollado originalmente para Python 3.11).
+
+## Registro de actividad
+
+### 2026-11-27
+- Se definió la metodología de trabajo incremental y se validó parcialmente el entorno local.
+- Se clonó la copia de referencia en `Web-Scraping-Consulta-Amigable-MEF/` con `upstream` y `push` deshabilitado.
+- Se completó y aprobó la auditoría técnica `MEF-00` en solo lectura.
+- Se completó `MEF-01` (esqueleto mínimo del Actor Apify):
+  - Se inicializó Git independiente en `C:\Users\PJUDICIAL\Desktop\MEF` con `.gitignore` excluyendo `Web-Scraping-Consulta-Amigable-MEF/`, `.venv_pkgs/` y `storage/`.
+  - Se verificó que `.\.venv\Scripts\python.exe` falla en este equipo Windows al cargar `_ssl`/`_ctypes` (`ERROR_DLL_INIT_FAILED`); como alternativa local reproducible se instalaron `apify==4.3.0`, `pytest==9.2.0` y `pytest-asyncio==1.5.0` en `.venv_pkgs/` usando `PYTHONPATH=.\.venv_pkgs;.`.
+  - Se validó construcción y ejecución en contenedor `apify/actor-python:3.13` (`Dockerfile`), `21` pruebas en `pytest` y smoke test local sin acceso al portal MEF.
+- Siguiente paso: refinar `MEF-02` (definir el formulario de entrada completo del Actor).

@@ -1,0 +1,22 @@
+# Entornos virtuales y paquetes locales
+.venv/
+.venv_pkgs/
+env/
+
+# Almacenamiento local de Apify
+storage/
+apify_storage/
+
+# Caché y artefactos de Python
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+
+# Variables locales y editor
+.env
+.vscode/
+.idea/
+
+# Copia de referencia de solo lectura del repositorio original
+Web-Scraping-Consulta-Amigable-MEF/

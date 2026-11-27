@@ -1,0 +1,32 @@
+{
+  "title": "Configuración de extracción MEF Consulta Amigable",
+  "type": "object",
+  "schemaVersion": 1,
+  "properties": {
+    "route": {
+      "title": "Ruta de extracción",
+      "type": "string",
+      "description": "Jerarquía del portal MEF a consultar: Municipalidades o Sectores.",
+      "enum": ["MUNICIPALIDADES", "SECTORES"],
+      "enumTitles": [
+        "Municipalidades (Gobiernos Locales)",
+        "Sectores (Gobierno Nacional)"
+      ],
+      "default": "MUNICIPALIDADES",
+      "editor": "select"
+    },
+    "years": {
+      "title": "Años a consultar",
+      "type": "array",
+      "description": "Lista de años fiscales a consultar en formato JSON (ejemplo: [2025]).",
+      "editor": "json",
+      "items": {
+        "type": "integer",
+        "minimum": 2000,
+        "maximum": 2100
+      },
+      "default": [2025]
+    }
+  },
+  "required": ["route", "years"]
+}

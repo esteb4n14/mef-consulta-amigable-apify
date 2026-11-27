@@ -1,0 +1,9 @@
+{
+  "actorSpecification": 1,
+  "name": "mef-consulta-amigable-scraper",
+  "title": "Consulta Amigable MEF Scraper",
+  "description": "Actor de Apify para configurar y ejecutar extracciones del portal Consulta Amigable del MEF.",
+  "version": "0.1",
+  "dockerfile": "../Dockerfile",
+  "input": "./input_schema.json"
+}
