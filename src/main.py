@@ -1,10 +1,13 @@
 """Punto de entrada principal del Actor Apify MEF Consulta Amigable."""
 
+from collections.abc import Callable
 from typing import Any
 
 from apify import Actor
 
+from .browser import create_chrome_driver
 from .input_config import ActorConfig, validate_input
+from .mef_scraper import Record, extract_municipalities
 
 
 def format_config_summary(config: ActorConfig) -> str:
@@ -41,8 +44,15 @@ def format_config_summary(config: ActorConfig) -> str:
     )
 
 
-async def run_with_actor(actor: Any) -> ActorConfig | None:
-    """Lee y valida la entrada del Actor y registra su configuración."""
+async def run_with_actor(
+    actor: Any,
+    driver_factory: Callable[[], Any] | None = None,
+    municipal_extractor: Callable[..., list[Record]] | None = None,
+) -> list[Record] | None:
+    """Lee y valida la entrada, ejecuta la ruta municipal y cierra recursos."""
+    resolved_driver_factory = driver_factory or create_chrome_driver
+    resolved_extractor = municipal_extractor or extract_municipalities
+
     actor.log.info("Iniciando Actor MEF Consulta Amigable...")
     raw_input = await actor.get_input()
 
@@ -56,12 +66,37 @@ async def run_with_actor(actor: Any) -> ActorConfig | None:
 
     summary = format_config_summary(config)
     actor.log.info(f"Configuración validada. {summary}")
+
+    if config.route != "MUNICIPALIDADES":
+        message = (
+            f"La ruta '{config.route}' aún no está implementada "
+            "(se habilitará en MEF-05)."
+        )
+        actor.log.error(message)
+        await actor.fail(status_message=message)
+        return None
+
+    driver = None
+    try:
+        driver = resolved_driver_factory()
+        records = resolved_extractor(driver, config, logger=actor.log)
+    except Exception as exc:
+        message = f"Error durante la extracción de Municipalidades: {exc}"
+        actor.log.error(message)
+        await actor.fail(status_message=message)
+        return None
+    finally:
+        if driver is not None:
+            driver.quit()
+
     await actor.set_status_message(
-        f"Configuración MEF validada ({summary}). "
-        "Extracción pendiente de implementación en siguientes historias."
+        f"Extracción municipal completada ({summary}). "
+        f"Registros extraídos: {len(records)}."
     )
-    actor.log.info("Ejecución del Actor finalizada correctamente.")
-    return config
+    actor.log.info(
+        f"Extracción municipal finalizada correctamente. Total registros: {len(records)}."
+    )
+    return records
 
 
 async def main() -> None:

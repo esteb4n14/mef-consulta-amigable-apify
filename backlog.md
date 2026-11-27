@@ -57,7 +57,7 @@
 ### Fase 2 — Extracción por rutas
 
 #### MEF-03 — Ejecutar extracción de Municipalidades
-**Estado:** PROPUESTA  
+**Estado:** HECHA  
 **Objetivo:** completar una extracción municipal a partir de parámetros del Actor.
 
 **Criterios de aceptación propuestos:**

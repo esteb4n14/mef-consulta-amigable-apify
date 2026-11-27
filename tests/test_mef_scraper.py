@@ -1,0 +1,374 @@
+"""Pruebas unitarias offline para el scraper municipal del MEF."""
+
+from typing import Any
+
+import pytest
+from selenium.common.exceptions import StaleElementReferenceException, TimeoutException
+
+import src.mef_scraper as mef_scraper
+from src.input_config import ActorConfig
+from src.mef_scraper import (
+    click_on_element,
+    extract_municipalities,
+    extract_table_data,
+    get_final_headers,
+    matches_filter,
+    select_dropdown_option,
+    switch_to_frame,
+)
+
+
+class _FakeElement:
+    def __init__(
+        self,
+        text: str = "",
+        attrs: dict[str, str] | None = None,
+        children: dict[str, list["_FakeElement"]] | None = None,
+        on_click: Any = None,
+        tag_name: str = "div",
+    ) -> None:
+        self.text = text
+        self._attrs = attrs or {}
+        self._children = children or {}
+        self._on_click = on_click
+        self.tag_name = tag_name
+
+    def get_attribute(self, name: str) -> str | None:
+        return self._attrs.get(name)
+
+    def find_element(self, by: str, value: str) -> "_FakeElement":
+        matches = self.find_elements(by, value)
+        if not matches:
+            raise LookupError(f"No child {by}={value}")
+        return matches[0]
+
+    def find_elements(self, by: str, value: str) -> list["_FakeElement"]:
+        return list(self._children.get((by, value), []))
+
+    def click(self) -> None:
+        if self._on_click:
+            self._on_click()
+
+
+class _FakeSwitchTo:
+    def __init__(self, fail_frame: bool = False) -> None:
+        self.fail_frame = fail_frame
+        self.default_calls = 0
+        self.frames: list[Any] = []
+
+    def default_content(self) -> None:
+        self.default_calls += 1
+
+    def frame(self, frame_ref: Any) -> None:
+        if self.fail_frame:
+            raise TimeoutException("frame unavailable")
+        self.frames.append(frame_ref)
+
+
+class _FakePortalDriver:
+    """Simula la navegación jerárquica de Consulta Amigable para Municipalidades."""
+
+    def __init__(self) -> None:
+        self.switch_to = _FakeSwitchTo()
+        self.visited_urls: list[str] = []
+        self.history: list[str] = []
+        self.current_view: str = "root"
+        self.selected_year: int = 2025
+        self.selected_dept: str | None = None
+        self.selected_prov: str | None = None
+
+        self._departments = [
+            ("tr0", "01: AMAZONAS"),
+            ("tr1", "15: LIMA"),
+        ]
+        self._provinces = {
+            "01: AMAZONAS": [("tr0", "0101: CHACHAPOYAS"), ("tr1", "0102: BAGUA")],
+            "15: LIMA": [("tr0", "1501: LIMA")],
+        }
+        self._rows = {
+            (2025, "01: AMAZONAS", "0101: CHACHAPOYAS"): [
+                [
+                    "010101-300001: MUNICIPALIDAD PROVINCIAL DE CHACHAPOYAS",
+                    "62,334,134",
+                    "132,120,049",
+                    "128,568,720",
+                    "127,133,235",
+                    "124,314,821",
+                    "78,701,528",
+                    "78,691,570",
+                    "59.6",
+                ],
+                [
+                    "010102-300002: MUNICIPALIDAD DISTRITAL DE ASUNCION",
+                    "668,471",
+                    "895,516",
+                    "722,229",
+                    "712,456",
+                    "712,456",
+                    "712,204",
+                    "712,204",
+                    "79.5",
+                ],
+            ],
+            (2025, "01: AMAZONAS", "0102: BAGUA"): [
+                [
+                    "010201-300010: MUNICIPALIDAD PROVINCIAL DE BAGUA",
+                    "100",
+                    "200",
+                    "150",
+                    "140",
+                    "130",
+                    "120",
+                    "110",
+                    "60.0",
+                ]
+            ],
+        }
+
+    def get(self, url: str) -> None:
+        self.visited_urls.append(url)
+        self.current_view = "root"
+
+    def back(self) -> None:
+        if self.history:
+            self.current_view = self.history.pop()
+
+    def _push_view(self, new_view: str) -> None:
+        self.history.append(self.current_view)
+        self.current_view = new_view
+
+    def find_element(self, by: str, value: str) -> _FakeElement:
+        if (by, value) == ("id", "ctl00_CPH1_Mt0") and self.current_view == "municipalities":
+            top = [
+                _FakeElement(""),
+                _FakeElement("Municipalidad"),
+                _FakeElement("PIA"),
+                _FakeElement("PIM"),
+                _FakeElement("Certificación"),
+                _FakeElement("Compromiso Anual"),
+                _FakeElement("Ejecución", attrs={"colspan": "4"}),
+            ]
+            bottom = [
+                _FakeElement("Atención de Compromiso Mensual"),
+                _FakeElement("Devengado"),
+                _FakeElement("Girado"),
+                _FakeElement("Avance %"),
+            ]
+            return _FakeElement(
+                children={
+                    ("xpath", ".//tr[1]/td | .//tr[1]/th"): top,
+                    ("xpath", ".//tr[2]/td | .//tr[2]/th"): bottom,
+                }
+            )
+        raise LookupError(f"Element not found: {by}={value} in {self.current_view}")
+
+    def find_elements(self, by: str, value: str) -> list[_FakeElement]:
+        if (by, value) == ("xpath", "//tr[starts-with(@id, 'tr')]"):
+            if self.current_view == "departments":
+                return [
+                    _FakeElement(
+                        attrs={"id": row_id},
+                        children={("xpath", "./td[2]"): [_FakeElement(name)]},
+                    )
+                    for row_id, name in self._departments
+                ]
+            if self.current_view == "provinces":
+                provs = self._provinces.get(self.selected_dept or "", [])
+                return [
+                    _FakeElement(
+                        attrs={"id": row_id},
+                        children={("xpath", "./td[2]"): [_FakeElement(name)]},
+                    )
+                    for row_id, name in provs
+                ]
+        if (by, value) == ("css selector", "table.Data tr[id^='tr']") and self.current_view == "municipalities":
+            rows = self._rows.get(
+                (self.selected_year, self.selected_dept or "", self.selected_prov or ""),
+                [],
+            )
+            return [
+                _FakeElement(
+                    children={
+                        ("tag name", "td"): [_FakeElement("")]
+                        + [_FakeElement(cell) for cell in row]
+                    }
+                )
+                for row in rows
+            ]
+        return []
+
+    def select_year(self, year: int) -> None:
+        self.selected_year = int(year)
+
+    def click_id(self, element_id: str) -> None:
+        transitions = {
+            "ctl00_CPH1_BtnTipoGobierno": lambda: setattr(self, "current_view", "tipo_gob"),
+            "ctl00_CPH1_RptData_ctl02_TD0": lambda: setattr(self, "current_view", "gob_local"),
+            "ctl00_CPH1_BtnSubTipoGobierno": lambda: setattr(self, "current_view", "subtipo"),
+            "ctl00_CPH1_RptData_ctl01_TD0": lambda: setattr(self, "current_view", "munis_menu"),
+            "ctl00_CPH1_BtnDepartamento": lambda: setattr(self, "current_view", "departments"),
+            "ctl00_CPH1_BtnProvincia": lambda: setattr(self, "current_view", "provinces"),
+            "ctl00_CPH1_BtnMunicipalidad": lambda: setattr(self, "current_view", "municipalities"),
+        }
+        if element_id in transitions:
+            transitions[element_id]()
+            return
+        if element_id.startswith("tr") and self.current_view == "departments":
+            idx = int(element_id[2:])
+            self.selected_dept = self._departments[idx][1]
+            self._push_view("dept_selected")
+            return
+        if element_id.startswith("tr") and self.current_view == "provinces":
+            idx = int(element_id[2:])
+            self.selected_prov = self._provinces[self.selected_dept or ""][idx][1]
+            self._push_view("prov_selected")
+            return
+        raise AssertionError(f"Unexpected click {element_id} in view {self.current_view}")
+
+
+def test_matches_filter_flexible_por_codigo_nombre_y_sin_falsos_positivos() -> None:
+    assert matches_filter("01: AMAZONAS", ()) is True
+    assert matches_filter("01: AMAZONAS", ("AMAZONAS",)) is True
+    assert matches_filter("01: AMAZONAS", ("01",)) is True
+    assert matches_filter("01: AMAZONAS", ("01: AMAZONAS",)) is True
+    assert matches_filter("1601: HUANCAVELICA", ("ICA",)) is False
+
+
+def test_get_final_headers_resuelve_colspan() -> None:
+    driver = _FakePortalDriver()
+    driver.current_view = "municipalities"
+    headers = get_final_headers(driver, "ctl00_CPH1_Mt0")
+    assert headers == [
+        "Municipalidad",
+        "PIA",
+        "PIM",
+        "Certificación",
+        "Compromiso Anual",
+        "Atención de Compromiso Mensual",
+        "Devengado",
+        "Girado",
+        "Avance %",
+    ]
+
+
+def test_extract_table_data_omite_primera_celda() -> None:
+    driver = _FakePortalDriver()
+    driver.current_view = "municipalities"
+    driver.selected_year = 2025
+    driver.selected_dept = "01: AMAZONAS"
+    driver.selected_prov = "0101: CHACHAPOYAS"
+
+    rows = extract_table_data(driver)
+    assert len(rows) == 2
+    assert rows[0][0] == "010101-300001: MUNICIPALIDAD PROVINCIAL DE CHACHAPOYAS"
+    assert rows[0][-1] == "59.6"
+
+
+def test_click_on_element_reintenta_stale_y_falla_al_agotar_intentos(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    attempts = {"count": 0}
+
+    class _FlakyWait:
+        def __init__(self, driver: Any, timeout: int) -> None:
+            pass
+
+        def until(self, condition: Any) -> _FakeElement:
+            attempts["count"] += 1
+            if attempts["count"] < 3:
+                raise StaleElementReferenceException("stale")
+            return _FakeElement()
+
+    monkeypatch.setattr(mef_scraper, "WebDriverWait", _FlakyWait)
+    click_on_element(object(), "btn", max_retries=3)
+    assert attempts["count"] == 3
+
+    attempts["count"] = 0
+
+    class _AlwaysStaleWait:
+        def __init__(self, driver: Any, timeout: int) -> None:
+            pass
+
+        def until(self, condition: Any) -> _FakeElement:
+            raise StaleElementReferenceException("always stale")
+
+    monkeypatch.setattr(mef_scraper, "WebDriverWait", _AlwaysStaleWait)
+    with pytest.raises(RuntimeError, match="3 intentos"):
+        click_on_element(object(), "btn", max_retries=3)
+
+
+def test_select_dropdown_option_falla_si_agota_reintentos(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    class _AlwaysStaleWait:
+        def __init__(self, driver: Any, timeout: int) -> None:
+            pass
+
+        def until(self, condition: Any) -> _FakeElement:
+            raise StaleElementReferenceException("stale select")
+
+    monkeypatch.setattr(mef_scraper, "WebDriverWait", _AlwaysStaleWait)
+    with pytest.raises(RuntimeError, match="3 intentos"):
+        select_dropdown_option(object(), "ctl00_CPH1_DrpYear", 2025, max_retries=3)
+
+
+def test_switch_to_frame_relanza_error_claro(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    class _FailingWait:
+        def __init__(self, driver: Any, timeout: int) -> None:
+            pass
+
+        def until(self, condition: Any) -> None:
+            raise TimeoutException("frame timeout")
+
+    monkeypatch.setattr(mef_scraper, "WebDriverWait", _FailingWait)
+    driver = _FakePortalDriver()
+    with pytest.raises(RuntimeError, match="frame 'frame0'"):
+        switch_to_frame(driver, "frame0")
+
+
+def test_extract_municipalities_filtra_respeta_max_items_y_estructura(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    driver = _FakePortalDriver()
+    batches: list[list[dict[str, str | int]]] = []
+
+    monkeypatch.setattr(mef_scraper, "switch_to_frame", lambda d, f, timeout=15: None)
+    monkeypatch.setattr(
+        mef_scraper,
+        "click_on_element",
+        lambda d, elem_id, timeout=15, max_retries=3: d.click_id(elem_id),
+    )
+    monkeypatch.setattr(
+        mef_scraper,
+        "select_dropdown_option",
+        lambda d, elem_id, opt, timeout=15, max_retries=3: d.select_year(opt),
+    )
+
+    config = ActorConfig(
+        route="MUNICIPALIDADES",
+        start_year=2025,
+        end_year=2025,
+        departments=("AMAZONAS",),
+        provinces=("0101",),
+        max_items=1,
+    )
+    records = extract_municipalities(driver, config, on_batch=batches.append)
+
+    assert len(records) == 1
+    assert len(batches) == 1
+    assert records[0] == {
+        "Año": 2025,
+        "Departamento": "01: AMAZONAS",
+        "Provincia": "0101: CHACHAPOYAS",
+        "Municipalidad": "010101-300001: MUNICIPALIDAD PROVINCIAL DE CHACHAPOYAS",
+        "PIA": "62,334,134",
+        "PIM": "132,120,049",
+        "Certificación": "128,568,720",
+        "Compromiso Anual": "127,133,235",
+        "Atención de Compromiso Mensual": "124,314,821",
+        "Devengado": "78,701,528",
+        "Girado": "78,691,570",
+        "Avance %": "59.6",
+    }

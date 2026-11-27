@@ -1,0 +1,336 @@
+"""Navegación y extracción de datos del portal MEF Consulta Amigable."""
+
+from collections.abc import Callable
+from dataclasses import dataclass
+from typing import Any
+
+from selenium.common.exceptions import (
+    NoSuchElementException,
+    StaleElementReferenceException,
+    TimeoutException,
+)
+from selenium.webdriver.common.by import By
+from selenium.webdriver.support import expected_conditions as EC
+from selenium.webdriver.support.ui import Select, WebDriverWait
+
+from .input_config import ActorConfig
+from .routes import GLOBAL_SELECTORS, MEF_URL, MUNICIPALIDADES_LEVELS, RouteLevel
+
+DEFAULT_TIMEOUT_SECONDS: int = 15
+DEFAULT_MAX_RETRIES: int = 3
+
+Record = dict[str, str | int]
+BatchCallback = Callable[[list[Record]], None]
+
+
+@dataclass
+class _ExtractionState:
+    records: list[Record]
+    headers: list[str]
+    total_count: int = 0
+
+
+def matches_filter(item_text: str, filters: tuple[str, ...]) -> bool:
+    """Evalúa coincidencia case-insensitive por texto completo, código o nombre."""
+    if not filters:
+        return True
+
+    full_text = item_text.strip().upper()
+    candidates = {full_text}
+    if ":" in full_text:
+        code, _, label = full_text.partition(":")
+        candidates.add(code.strip())
+        candidates.add(label.strip())
+
+    return any(filt.strip().upper() in candidates for filt in filters)
+
+
+def switch_to_frame(
+    driver: Any,
+    frame_name: str,
+    timeout: int = DEFAULT_TIMEOUT_SECONDS,
+) -> None:
+    """Cambia al frame indicado y verifica que su <body> esté disponible."""
+    try:
+        driver.switch_to.default_content()
+        WebDriverWait(driver, timeout).until(
+            EC.frame_to_be_available_and_switch_to_it((By.NAME, frame_name))
+        )
+        WebDriverWait(driver, timeout).until(
+            EC.presence_of_element_located((By.TAG_NAME, "body"))
+        )
+    except Exception as exc:
+        raise RuntimeError(
+            f"No se pudo cargar el frame '{frame_name}' del portal MEF."
+        ) from exc
+
+
+def navigate_to_portal(
+    driver: Any,
+    url: str = MEF_URL,
+    timeout: int = DEFAULT_TIMEOUT_SECONDS,
+) -> None:
+    """Abre el portal MEF y entra al frame principal."""
+    driver.get(url)
+    switch_to_frame(driver, GLOBAL_SELECTORS["main_frame"], timeout=timeout)
+
+
+def click_on_element(
+    driver: Any,
+    element_id: str,
+    timeout: int = DEFAULT_TIMEOUT_SECONDS,
+    max_retries: int = DEFAULT_MAX_RETRIES,
+) -> None:
+    """Hace clic en un elemento por ID con reintentos acotados ante referencias obsoletas."""
+    for attempt in range(1, max_retries + 1):
+        try:
+            element = WebDriverWait(driver, timeout).until(
+                EC.element_to_be_clickable((By.ID, element_id))
+            )
+            element.click()
+            return
+        except StaleElementReferenceException as exc:
+            if attempt == max_retries:
+                raise RuntimeError(
+                    f"El elemento '{element_id}' permaneció obsoleto tras {max_retries} intentos."
+                ) from exc
+        except TimeoutException as exc:
+            raise RuntimeError(
+                f"Tiempo agotado esperando que '{element_id}' sea clickeable."
+            ) from exc
+
+
+def select_dropdown_option(
+    driver: Any,
+    element_id: str,
+    option_value: str | int,
+    timeout: int = DEFAULT_TIMEOUT_SECONDS,
+    max_retries: int = DEFAULT_MAX_RETRIES,
+) -> None:
+    """Selecciona una opción en un <select> por value con reintentos acotados."""
+    for attempt in range(1, max_retries + 1):
+        try:
+            select_element = WebDriverWait(driver, timeout).until(
+                EC.element_to_be_clickable((By.ID, element_id))
+            )
+            Select(select_element).select_by_value(str(option_value))
+            return
+        except StaleElementReferenceException as exc:
+            if attempt == max_retries:
+                raise RuntimeError(
+                    f"El selector '{element_id}' permaneció obsoleto tras {max_retries} intentos."
+                ) from exc
+        except (TimeoutException, NoSuchElementException) as exc:
+            raise RuntimeError(
+                f"No se pudo seleccionar la opción '{option_value}' en '{element_id}'."
+            ) from exc
+
+
+def get_final_headers(driver: Any, table_id: str) -> list[str]:
+    """Extrae encabezados manteniendo el orden y resolviendo agrupaciones colspan."""
+    tabla = driver.find_element(By.ID, table_id)
+    fila_superior = tabla.find_elements(By.XPATH, ".//tr[1]/td | .//tr[1]/th")
+    fila_inferior = tabla.find_elements(By.XPATH, ".//tr[2]/td | .//tr[2]/th")
+
+    encabezados: list[str] = []
+    idx_inferior = 0
+
+    for i, celda in enumerate(fila_superior):
+        if i == 0 and not celda.text.strip():
+            continue
+
+        colspan = celda.get_attribute("colspan")
+        if colspan:
+            for _ in range(int(colspan)):
+                encabezados.append(fila_inferior[idx_inferior].text.strip())
+                idx_inferior += 1
+        else:
+            encabezados.append(celda.text.strip())
+
+    return encabezados
+
+
+def extract_table_data(driver: Any) -> list[list[str]]:
+    """Extrae las filas de datos de la tabla `table.Data` omitiendo la columna de botón."""
+    datos_tabla: list[list[str]] = []
+    filas = driver.find_elements(By.CSS_SELECTOR, "table.Data tr[id^='tr']")
+
+    for fila in filas:
+        celdas = fila.find_elements(By.TAG_NAME, "td")
+        datos = [td.text.strip() for td in celdas[1:]]
+        if datos:
+            datos_tabla.append(datos)
+
+    return datos_tabla
+
+
+def _build_records(
+    year: int,
+    context: dict[str, str],
+    headers: list[str],
+    rows: list[list[str]],
+) -> list[Record]:
+    records: list[Record] = []
+    for row in rows:
+        if len(row) != len(headers):
+            raise RuntimeError(
+                f"Desajuste de columnas: se esperaban {len(headers)} encabezados "
+                f"pero la fila tiene {len(row)} valores."
+            )
+        record: Record = {"Año": year, **context}
+        for header, value in zip(headers, row):
+            record[header] = value
+        records.append(record)
+    return records
+
+
+def _get_filters_for_level(
+    config: ActorConfig,
+    level: RouteLevel,
+) -> tuple[str, ...]:
+    if not level.filter_key:
+        return ()
+    return getattr(config, level.filter_key, ())
+
+
+def _limit_reached(config: ActorConfig, state: _ExtractionState) -> bool:
+    return config.max_items is not None and state.total_count >= config.max_items
+
+
+def _navigate_levels(
+    driver: Any,
+    levels: dict[str, RouteLevel],
+    current_level_name: str,
+    year: int,
+    config: ActorConfig,
+    state: _ExtractionState,
+    context: dict[str, str],
+    logger: Any | None = None,
+    on_batch: BatchCallback | None = None,
+) -> None:
+    if _limit_reached(config, state):
+        return
+
+    level = levels[current_level_name]
+    main_frame = GLOBAL_SELECTORS["main_frame"]
+
+    if level.button_id:
+        click_on_element(driver, level.button_id)
+        switch_to_frame(driver, main_frame)
+
+    if level.list_xpath:
+        assert level.name_xpath is not None
+        assert level.field_name is not None
+
+        initial_elements = driver.find_elements(By.XPATH, level.list_xpath)
+        active_filters = _get_filters_for_level(config, level)
+
+        for i in range(len(initial_elements)):
+            if _limit_reached(config, state):
+                break
+
+            elements = driver.find_elements(By.XPATH, level.list_xpath)
+            element = elements[i]
+            element_name = element.find_element(By.XPATH, level.name_xpath).text.strip()
+
+            if not matches_filter(element_name, active_filters):
+                continue
+
+            if logger:
+                logger.info(f"[{year}] {level.field_name}: {element_name}")
+
+            row_id = element.get_attribute("id") or f"tr{i}"
+            click_on_element(driver, row_id)
+            switch_to_frame(driver, main_frame)
+
+            if level.next_level:
+                next_context = {**context, level.field_name: element_name}
+                _navigate_levels(
+                    driver=driver,
+                    levels=levels,
+                    current_level_name=level.next_level,
+                    year=year,
+                    config=config,
+                    state=state,
+                    context=next_context,
+                    logger=logger,
+                    on_batch=on_batch,
+                )
+
+            driver.back()
+            switch_to_frame(driver, main_frame)
+        return
+
+    if level.next_level:
+        _navigate_levels(
+            driver=driver,
+            levels=levels,
+            current_level_name=level.next_level,
+            year=year,
+            config=config,
+            state=state,
+            context=context,
+            logger=logger,
+            on_batch=on_batch,
+        )
+        return
+
+    if level.table_id:
+        rows = extract_table_data(driver)
+        if not rows:
+            return
+
+        if not state.headers:
+            extracted_headers = get_final_headers(driver, level.table_id)
+            if not extracted_headers:
+                raise RuntimeError(
+                    f"No se encontraron encabezados válidos en la tabla '{level.table_id}'."
+                )
+            state.headers.extend(extracted_headers)
+
+        batch = _build_records(year, context, state.headers, rows)
+        if config.max_items is not None:
+            remaining = config.max_items - state.total_count
+            if remaining <= 0:
+                return
+            batch = batch[:remaining]
+
+        state.total_count += len(batch)
+        state.records.extend(batch)
+        if on_batch and batch:
+            on_batch(batch)
+
+
+def extract_municipalities(
+    driver: Any,
+    config: ActorConfig,
+    logger: Any | None = None,
+    on_batch: BatchCallback | None = None,
+) -> list[Record]:
+    """Ejecuta la extracción municipal para los años y filtros configurados."""
+    state = _ExtractionState(records=[], headers=[])
+    navigate_to_portal(driver, MEF_URL)
+
+    for year in config.years:
+        if _limit_reached(config, state):
+            break
+
+        if logger:
+            logger.info(f"Extrayendo ruta MUNICIPALIDADES para el año {year}...")
+
+        select_dropdown_option(driver, GLOBAL_SELECTORS["year_dropdown"], year)
+        switch_to_frame(driver, GLOBAL_SELECTORS["main_frame"])
+
+        _navigate_levels(
+            driver=driver,
+            levels=MUNICIPALIDADES_LEVELS,
+            current_level_name="level_1",
+            year=year,
+            config=config,
+            state=state,
+            context={},
+            logger=logger,
+            on_batch=on_batch,
+        )
+
+    return state.records

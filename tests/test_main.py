@@ -6,6 +6,7 @@ from typing import Any
 
 import pytest
 
+import src.main as main_module
 from src.input_config import ActorConfig
 from src.main import main, run_with_actor
 
@@ -39,33 +40,74 @@ class _FakeActor:
         self.failed_messages.append(status_message)
 
 
+class _FakeDriver:
+    def __init__(self) -> None:
+        self.quit_called = False
+
+    def quit(self) -> None:
+        self.quit_called = True
+
+
 @pytest.mark.asyncio
-async def test_run_with_actor_valido_registra_filtros_y_limite() -> None:
+async def test_run_with_actor_municipalidades_ejecuta_y_cierra_driver() -> None:
     actor = _FakeActor(
         {
-            "route": "SECTORES",
-            "startYear": 2024,
+            "route": "MUNICIPALIDADES",
+            "startYear": 2025,
             "endYear": 2025,
-            "sectors": ["EDUCACION"],
-            "maxItems": 25,
+            "departments": ["AMAZONAS"],
+            "maxItems": 5,
         }
     )
+    fake_driver = _FakeDriver()
 
-    config = await run_with_actor(actor)
+    def _extractor(driver: Any, config: ActorConfig, logger: Any = None) -> list[dict[str, Any]]:
+        assert driver is fake_driver
+        assert config.route == "MUNICIPALIDADES"
+        return [{"Año": 2025, "Municipalidad": "DEMO"}]
 
-    assert config == ActorConfig(
-        route="SECTORES",
-        start_year=2024,
-        end_year=2025,
-        sectors=("EDUCACION",),
-        max_items=25,
+    records = await run_with_actor(
+        actor,
+        driver_factory=lambda: fake_driver,
+        municipal_extractor=_extractor,
     )
+
+    assert records == [{"Año": 2025, "Municipalidad": "DEMO"}]
+    assert fake_driver.quit_called is True
     assert not actor.failed_messages
     assert len(actor.status_messages) == 1
-    assert "Ruta: SECTORES" in actor.status_messages[0]
-    assert "Años: 2024-2025" in actor.status_messages[0]
-    assert "Sectores: EDUCACION" in actor.status_messages[0]
-    assert "Límite: 25" in actor.status_messages[0]
+    assert "Registros extraídos: 1" in actor.status_messages[0]
+
+
+@pytest.mark.asyncio
+async def test_run_with_actor_cierra_driver_si_falla_extraccion() -> None:
+    actor = _FakeActor({"route": "MUNICIPALIDADES", "startYear": 2025, "endYear": 2025})
+    fake_driver = _FakeDriver()
+
+    def _failing_extractor(driver: Any, config: ActorConfig, logger: Any = None) -> list[dict[str, Any]]:
+        raise RuntimeError("Error simulado en portal")
+
+    records = await run_with_actor(
+        actor,
+        driver_factory=lambda: fake_driver,
+        municipal_extractor=_failing_extractor,
+    )
+
+    assert records is None
+    assert fake_driver.quit_called is True
+    assert len(actor.failed_messages) == 1
+    assert "Error simulado en portal" in actor.failed_messages[0]
+
+
+@pytest.mark.asyncio
+async def test_run_with_actor_rechaza_sectores_hasta_mef05() -> None:
+    actor = _FakeActor({"route": "SECTORES", "startYear": 2025, "endYear": 2025})
+
+    records = await run_with_actor(actor)
+
+    assert records is None
+    assert len(actor.failed_messages) == 1
+    assert "MEF-05" in actor.failed_messages[0]
 
 
 @pytest.mark.asyncio
@@ -79,9 +121,9 @@ async def test_run_with_actor_combinacion_invalida_marca_fallo() -> None:
         }
     )
 
-    config = await run_with_actor(actor)
+    records = await run_with_actor(actor)
 
-    assert config is None
+    assert records is None
     assert not actor.status_messages
     assert len(actor.failed_messages) == 1
     assert "Configuración de entrada inválida" in actor.failed_messages[0]
@@ -98,7 +140,7 @@ async def test_main_con_almacenamiento_local_apify(
         json.dumps(
             {
                 "route": "MUNICIPALIDADES",
-                "startYear": 2024,
+                "startYear": 2025,
                 "endYear": 2025,
                 "departments": ["AMAZONAS"],
             }
@@ -106,8 +148,17 @@ async def test_main_con_almacenamiento_local_apify(
         encoding="utf-8",
     )
 
+    fake_driver = _FakeDriver()
+    monkeypatch.setattr(main_module, "create_chrome_driver", lambda: fake_driver)
+    monkeypatch.setattr(
+        main_module,
+        "extract_municipalities",
+        lambda driver, config, logger=None: [{"Año": 2025}],
+    )
     monkeypatch.setenv("APIFY_LOCAL_STORAGE_DIR", str(storage_dir))
+
     with pytest.raises(SystemExit) as exc_info:
         await main()
 
     assert exc_info.value.code == 0
+    assert fake_driver.quit_called is True

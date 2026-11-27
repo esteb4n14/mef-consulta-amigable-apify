@@ -63,4 +63,9 @@ Adaptar el repositorio `AlexEvanan/Web-Scraping-Consulta-Amigable-MEF` para conv
   - `.actor/input_schema.json` y `src/input_config.py` ahora soportan `route`, `startYear`, `endYear`, filtros opcionales (`departments`, `provinces` para `MUNICIPALIDADES`; `sectors`, `pliegos` para `SECTORES`) y `maxItems`.
   - Se validan rangos de años, dependencias jerárquicas (`provinces` requiere `departments`, `pliegos` requiere `sectors`) y combinaciones cruzadas entre rutas rechazándolas con error claro.
   - Se verificaron `38` pruebas unitarias en `pytest`, smoke test local de `python -m src` y validación JSON sin cambios fuera del alcance.
-- Siguiente paso: refinar `MEF-03` (ejecución de extracción de Municipalidades en Selenium sobre Apify).
+- Se completó `MEF-03` (extracción de `MUNICIPALIDADES` con Selenium headless):
+  - Se creó `src/routes.py`, `src/browser.py` y `src/mef_scraper.py`, manteniendo equivalencia con `a_config.py`/`b_scraper.py` pero con reintentos acotados (`max_retries=3`), errores explícitos en `switch_to_frame`, filtros flexibles por código/nombre/texto completo, límite `maxItems` y callback `on_batch`.
+  - Se fijó `selenium==4.28.1` y se actualizó `Dockerfile` a la imagen oficial `apify/actor-python-selenium:3.13` (verificado arranque headless de Chrome `158.0.8127.88` dentro del contenedor).
+  - En prueba controlada en vivo contra el portal MEF (año 2025, `AMAZONAS` / `0101` con `maxItems=5`, y recorrido completo de las 7 provincias de `AMAZONAS` con 84 registros), se confirmó la vigencia de `frame0`, `ctl00_CPH1_*`, `tr{i}` y `driver.back()`.
+  - `47` pruebas unitarias offline aprobadas en `pytest`.
+- Siguiente paso: refinar `MEF-04` (publicar resultados en el Dataset de Apify).
