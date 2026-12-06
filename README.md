@@ -2,7 +2,7 @@
 
 Adaptación incremental del scraper `AlexEvanan/Web-Scraping-Consulta-Amigable-MEF` a un Actor de Apify para usuarios sin conocimientos técnicos.
 
-> Estado actual: **MEF-04** (extracción de `MUNICIPALIDADES` con Selenium headless y publicación incremental por lote en el Dataset de Apify; ruta `SECTORES` pendiente para `MEF-05` y limpieza/normalización pendiente para `MEF-06`).
+> Estado actual: **MEF-05** (extracción de `MUNICIPALIDADES` y `SECTORES` con Selenium headless y publicación incremental por lote en el Dataset de Apify; limpieza/normalización pendiente para `MEF-06`).
 
 ## Estructura del proyecto
 
@@ -16,7 +16,7 @@ Adaptación incremental del scraper `AlexEvanan/Web-Scraping-Consulta-Amigable-M
 
 ## Parámetros de entrada (`INPUT.json`)
 
-- `route` *(obligatorio)*: `"MUNICIPALIDADES"` o `"SECTORES"` *(actualmente habilitada `"MUNICIPALIDADES"`)*.
+- `route` *(obligatorio)*: `"MUNICIPALIDADES"` o `"SECTORES"`.
 - `startYear`, `endYear` *(obligatorios)*: rango inclusivo de años fiscales (`startYear <= endYear`).
 - `departments`, `provinces` *(opcionales, solo `MUNICIPALIDADES`)*: filtros jerárquicos (coincidencia por código, nombre o texto completo); `provinces` requiere indicar al menos un departamento en `departments`.
 - `sectors`, `pliegos` *(opcionales, solo `SECTORES`)*: filtros jerárquicos; `pliegos` requiere indicar al menos un sector en `sectors`.

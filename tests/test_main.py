@@ -129,14 +129,49 @@ async def test_run_with_actor_fallo_parcial_informa_publicados_y_cierra_driver()
 
 
 @pytest.mark.asyncio
-async def test_run_with_actor_rechaza_sectores_hasta_mef05() -> None:
-    actor = _FakeActor({"route": "SECTORES", "startYear": 2025, "endYear": 2025})
+async def test_run_with_actor_sectores_publica_lotes() -> None:
+    actor = _FakeActor(
+        {
+            "route": "SECTORES",
+            "startYear": 2025,
+            "endYear": 2025,
+            "sectors": ["01"],
+        }
+    )
+    fake_driver = _FakeDriver()
 
-    total = await run_with_actor(actor)
+    def _extractor(
+        driver: Any,
+        config: ActorConfig,
+        logger: Any = None,
+        on_batch: Any = None,
+        collect_records: bool = True,
+    ) -> list[dict[str, Any]]:
+        assert config.route == "SECTORES"
+        assert collect_records is False
+        on_batch(
+            [
+                {
+                    "Año": 2025,
+                    "Sector": "01: PRESIDENCIA DEL CONSEJO DE MINISTROS",
+                    "Pliego": "001: PRESIDENCIA DEL CONSEJO DE MINISTROS",
+                    "Ejecutora": "001-0001: PRESIDENCIA DEL CONSEJO DE MINISTROS",
+                }
+            ]
+        )
+        return []
 
-    assert total is None
-    assert len(actor.failed_messages) == 1
-    assert "MEF-05" in actor.failed_messages[0]
+    total = await run_with_actor(
+        actor,
+        driver_factory=lambda: fake_driver,
+        municipal_extractor=_extractor,
+    )
+
+    assert total == 1
+    assert len(actor.pushed_batches) == 1
+    assert actor.pushed_batches[0][0]["Sector"].startswith("01:")
+    assert fake_driver.quit_called is True
+    assert actor.failed_messages == []
 
 
 @pytest.mark.asyncio
@@ -200,7 +235,7 @@ async def test_main_con_almacenamiento_local_apify_guarda_dataset(
         return []
 
     monkeypatch.setattr(main_module, "create_chrome_driver", lambda: fake_driver)
-    monkeypatch.setattr(main_module, "extract_municipalities", _stub_extractor)
+    monkeypatch.setattr(main_module, "extract_route", _stub_extractor)
     monkeypatch.setenv("APIFY_LOCAL_STORAGE_DIR", str(storage_dir))
 
     with pytest.raises(SystemExit) as exc_info:

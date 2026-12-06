@@ -14,7 +14,7 @@ from selenium.webdriver.support import expected_conditions as EC
 from selenium.webdriver.support.ui import Select, WebDriverWait
 
 from .input_config import ActorConfig
-from .routes import GLOBAL_SELECTORS, MEF_URL, MUNICIPALIDADES_LEVELS, RouteLevel
+from .routes import GLOBAL_SELECTORS, MEF_URL, ROUTES, RouteLevel
 
 DEFAULT_TIMEOUT_SECONDS: int = 15
 DEFAULT_MAX_RETRIES: int = 3
@@ -303,14 +303,18 @@ def _navigate_levels(
             on_batch(batch)
 
 
-def extract_municipalities(
+def extract_route(
     driver: Any,
     config: ActorConfig,
     logger: Any | None = None,
     on_batch: BatchCallback | None = None,
     collect_records: bool = True,
 ) -> list[Record]:
-    """Ejecuta la extracción municipal para los años y filtros configurados."""
+    """Ejecuta la extracción de la ruta configurada (MUNICIPALIDADES o SECTORES)."""
+    levels = ROUTES.get(config.route)
+    if levels is None:
+        raise ValueError(f"Ruta no soportada para extracción: {config.route}")
+
     state = _ExtractionState(
         records=[],
         headers=[],
@@ -323,14 +327,14 @@ def extract_municipalities(
             break
 
         if logger:
-            logger.info(f"Extrayendo ruta MUNICIPALIDADES para el año {year}...")
+            logger.info(f"Extrayendo ruta {config.route} para el año {year}...")
 
         select_dropdown_option(driver, GLOBAL_SELECTORS["year_dropdown"], year)
         switch_to_frame(driver, GLOBAL_SELECTORS["main_frame"])
 
         _navigate_levels(
             driver=driver,
-            levels=MUNICIPALIDADES_LEVELS,
+            levels=levels,
             current_level_name="level_1",
             year=year,
             config=config,
@@ -341,3 +345,20 @@ def extract_municipalities(
         )
 
     return state.records
+
+
+def extract_municipalities(
+    driver: Any,
+    config: ActorConfig,
+    logger: Any | None = None,
+    on_batch: BatchCallback | None = None,
+    collect_records: bool = True,
+) -> list[Record]:
+    """Alias compatible para ejecutar la extracción de la ruta configurada."""
+    return extract_route(
+        driver=driver,
+        config=config,
+        logger=logger,
+        on_batch=on_batch,
+        collect_records=collect_records,
+    )

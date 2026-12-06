@@ -72,4 +72,10 @@ Adaptar el repositorio `AlexEvanan/Web-Scraping-Consulta-Amigable-MEF` para conv
   - Se creó `.actor/dataset_schema.json` enlazado desde `.actor/actor.json` (`storages.dataset`) y se documentó el esquema de salida en `README.md`.
   - Se habilitó `collect_records=False` en `extract_municipalities()` y streaming seguro vía `asyncio.to_thread` + `asyncio.run_coroutine_threadsafe(actor.push_data(batch), loop).result()` en `src/main.py`, evitando acumular registros en RAM e informando total publicado (incluidos parciales ante fallo).
   - Se verificaron `47` pruebas en `pytest`, validación JSON y ejecución controlada real del Actor escribiendo 5 registros en `storage/mef04_live/datasets/default/`.
-- Siguiente paso: refinar `MEF-05` (ejecutar extracción de Sectores).
+- Siguiente paso: refinar `MEF-06` (integrar limpieza y normalización).
+
+### 2026-12-05
+- Se completó `MEF-05` (extracción de `SECTORES`):
+  - Se añadió `SECTORES_LEVELS` y el mapa `ROUTES` en `src/routes.py` con los selectores de Gobierno Nacional → Sector → Pliego → Ejecutora.
+  - Se generalizó `extract_route()` en `src/mef_scraper.py` (manteniendo `extract_municipalities()` como alias compatible) y se habilitó `route="SECTORES"` en `src/main.py`.
+  - Se verificaron `48` pruebas unitarias offline en `pytest` (Python 3.13). Pendiente prueba controlada en vivo contra el portal MEF para `SECTORES`.

@@ -8,7 +8,7 @@ from apify import Actor
 
 from .browser import create_chrome_driver
 from .input_config import ActorConfig, validate_input
-from .mef_scraper import Record, extract_municipalities
+from .mef_scraper import Record, extract_route
 
 
 def format_config_summary(config: ActorConfig) -> str:
@@ -52,7 +52,7 @@ async def run_with_actor(
 ) -> int | None:
     """Valida entrada, extrae por lotes, publica en Dataset y cierra recursos."""
     resolved_driver_factory = driver_factory or create_chrome_driver
-    resolved_extractor = municipal_extractor or extract_municipalities
+    resolved_extractor = municipal_extractor or extract_route
 
     actor.log.info("Iniciando Actor MEF Consulta Amigable...")
     raw_input = await actor.get_input()
@@ -67,15 +67,6 @@ async def run_with_actor(
 
     summary = format_config_summary(config)
     actor.log.info(f"Configuración validada. {summary}")
-
-    if config.route != "MUNICIPALIDADES":
-        message = (
-            f"La ruta '{config.route}' aún no está implementada "
-            "(se habilitará en MEF-05)."
-        )
-        actor.log.error(message)
-        await actor.fail(status_message=message)
-        return None
 
     loop = asyncio.get_running_loop()
     published_count = 0

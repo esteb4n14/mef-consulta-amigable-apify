@@ -383,3 +383,17 @@ def test_extract_municipalities_filtra_respeta_max_items_y_estructura(
     assert streamed == []
     assert len(streamed_batches) == 1
     assert streamed_batches[0] == records
+
+
+def test_routes_sectores_definicion_completa() -> None:
+    from src.routes import ROUTES
+
+    sectores = ROUTES["SECTORES"]
+    assert list(sectores.keys()) == ["level_1", "level_2", "level_3", "level_4", "level_5"]
+    assert sectores["level_2"].button_id == "ctl00_CPH1_RptData_ctl01_TD0"
+    assert sectores["level_3"].field_name == "Sector"
+    assert sectores["level_3"].filter_key == "sectors"
+    assert sectores["level_4"].field_name == "Pliego"
+    assert sectores["level_4"].filter_key == "pliegos"
+    assert sectores["level_5"].table_id == "ctl00_CPH1_Mt0"
+    assert sectores["level_5"].next_level is None

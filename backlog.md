@@ -77,7 +77,7 @@
 - Se documenta el esquema de salida.
 
 #### MEF-05 — Ejecutar extracción de Sectores
-**Estado:** PROPUESTA  
+**Estado:** HECHA  
 **Objetivo:** incorporar la segunda ruta de navegación del scraper original.
 
 **Criterios de aceptación propuestos:**
