@@ -5,5 +5,8 @@
   "description": "Actor de Apify para configurar y ejecutar extracciones del portal Consulta Amigable del MEF.",
   "version": "0.1",
   "dockerfile": "../Dockerfile",
-  "input": "./input_schema.json"
+  "input": "./input_schema.json",
+  "storages": {
+    "dataset": "./dataset_schema.json"
+  }
 }

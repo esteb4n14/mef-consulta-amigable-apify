@@ -2,12 +2,13 @@
 
 Adaptación incremental del scraper `AlexEvanan/Web-Scraping-Consulta-Amigable-MEF` a un Actor de Apify para usuarios sin conocimientos técnicos.
 
-> Estado actual: **MEF-03** (extracción de `MUNICIPALIDADES` implementada con Selenium headless sobre `apify/actor-python-selenium:3.13`; publicación en Dataset pendiente para `MEF-04` y ruta `SECTORES` pendiente para `MEF-05`).
+> Estado actual: **MEF-04** (extracción de `MUNICIPALIDADES` con Selenium headless y publicación incremental por lote en el Dataset de Apify; ruta `SECTORES` pendiente para `MEF-05` y limpieza/normalización pendiente para `MEF-06`).
 
 ## Estructura del proyecto
 
-- `.actor/actor.json`: configuración del Actor Apify.
+- `.actor/actor.json`: configuración del Actor Apify y referencia a `dataset_schema.json`.
 - `.actor/input_schema.json`: formulario de entrada para usuarios no técnicos.
+- `.actor/dataset_schema.json`: esquema y vista de tabla del Dataset de salida.
 - `src/`: código del Actor (`input_config.py`, `routes.py`, `browser.py`, `mef_scraper.py`, `main.py`, `__main__.py`).
 - `tests/`: pruebas unitarias con `pytest`.
 - `Dockerfile`, `requirements.txt`, `requirements-dev.txt`: entorno reproducible en Python 3.13 con `apify/actor-python-selenium:3.13`.
@@ -33,6 +34,25 @@ Adaptación incremental del scraper `AlexEvanan/Web-Scraping-Consulta-Amigable-M
 }
 ```
 
+## Esquema de salida (Dataset de Apify)
+
+Cada registro publicado en el Dataset para `MUNICIPALIDADES` contiene actualmente las columnas crudas extraídas del portal (la separación de códigos y conversión numérica se integrará en `MEF-06`):
+
+| Campo | Tipo | Descripción |
+|---|---|---|
+| `Año` | `integer` | Año fiscal consultado. |
+| `Departamento` | `string` | Código y nombre del departamento (ej. `01: AMAZONAS`). |
+| `Provincia` | `string` | Código y nombre de la provincia (ej. `0101: CHACHAPOYAS`). |
+| `Municipalidad` | `string` | Ubigeo, código SIAF y nombre de la municipalidad. |
+| `PIA` | `string` | Presupuesto Institucional de Apertura. |
+| `PIM` | `string` | Presupuesto Institucional Modificado. |
+| `Certificación` | `string` | Monto certificado. |
+| `Compromiso Anual` | `string` | Compromiso anual acumulado. |
+| `Atención de Compromiso Mensual` | `string` | Atención de compromiso mensual. |
+| `Devengado` | `string` | Gasto devengado. |
+| `Girado` | `string` | Gasto girado. |
+| `Avance %` | `string` | Porcentaje de avance de ejecución. |
+
 ## Configuración local en Windows (Python 3.13)
 
 En entornos Windows donde los ejecutables de `.venv\Scripts` estén bloqueados para cargar DLLs (`_ssl`/`_ctypes`), instala las dependencias en `.venv_pkgs` e indica `PYTHONPATH`:
@@ -50,7 +70,7 @@ $env:PYTHONPATH = ".\.venv_pkgs;."
 python -m pytest -v
 ```
 
-### Ejecutar el Actor en local (con Chrome local)
+### Ejecutar el Actor en local (guarda resultados en `storage/datasets/default/`)
 ```powershell
 $env:PYTHONPATH = ".\.venv_pkgs;."
 $env:APIFY_LOCAL_STORAGE_DIR = ".\storage"

@@ -68,4 +68,8 @@ Adaptar el repositorio `AlexEvanan/Web-Scraping-Consulta-Amigable-MEF` para conv
   - Se fijó `selenium==4.28.1` y se actualizó `Dockerfile` a la imagen oficial `apify/actor-python-selenium:3.13` (verificado arranque headless de Chrome `158.0.8127.88` dentro del contenedor).
   - En prueba controlada en vivo contra el portal MEF (año 2025, `AMAZONAS` / `0101` con `maxItems=5`, y recorrido completo de las 7 provincias de `AMAZONAS` con 84 registros), se confirmó la vigencia de `frame0`, `ctl00_CPH1_*`, `tr{i}` y `driver.back()`.
   - `47` pruebas unitarias offline aprobadas en `pytest`.
-- Siguiente paso: refinar `MEF-04` (publicar resultados en el Dataset de Apify).
+- Se completó `MEF-04` (publicación incremental en Dataset de Apify):
+  - Se creó `.actor/dataset_schema.json` enlazado desde `.actor/actor.json` (`storages.dataset`) y se documentó el esquema de salida en `README.md`.
+  - Se habilitó `collect_records=False` en `extract_municipalities()` y streaming seguro vía `asyncio.to_thread` + `asyncio.run_coroutine_threadsafe(actor.push_data(batch), loop).result()` en `src/main.py`, evitando acumular registros en RAM e informando total publicado (incluidos parciales ante fallo).
+  - Se verificaron `47` pruebas en `pytest`, validación JSON y ejecución controlada real del Actor escribiendo 5 registros en `storage/mef04_live/datasets/default/`.
+- Siguiente paso: refinar `MEF-05` (ejecutar extracción de Sectores).

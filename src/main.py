@@ -1,5 +1,6 @@
 """Punto de entrada principal del Actor Apify MEF Consulta Amigable."""
 
+import asyncio
 from collections.abc import Callable
 from typing import Any
 
@@ -48,8 +49,8 @@ async def run_with_actor(
     actor: Any,
     driver_factory: Callable[[], Any] | None = None,
     municipal_extractor: Callable[..., list[Record]] | None = None,
-) -> list[Record] | None:
-    """Lee y valida la entrada, ejecuta la ruta municipal y cierra recursos."""
+) -> int | None:
+    """Valida entrada, extrae por lotes, publica en Dataset y cierra recursos."""
     resolved_driver_factory = driver_factory or create_chrome_driver
     resolved_extractor = municipal_extractor or extract_municipalities
 
@@ -76,12 +77,35 @@ async def run_with_actor(
         await actor.fail(status_message=message)
         return None
 
+    loop = asyncio.get_running_loop()
+    published_count = 0
+
+    def push_batch(batch: list[Record]) -> None:
+        nonlocal published_count
+        if not batch:
+            return
+        future = asyncio.run_coroutine_threadsafe(actor.push_data(batch), loop)
+        future.result()
+        published_count += len(batch)
+
     driver = None
     try:
         driver = resolved_driver_factory()
-        records = resolved_extractor(driver, config, logger=actor.log)
+        await asyncio.to_thread(
+            resolved_extractor,
+            driver,
+            config,
+            logger=actor.log,
+            on_batch=push_batch,
+            collect_records=False,
+        )
     except Exception as exc:
-        message = f"Error durante la extracción de Municipalidades: {exc}"
+        partial_note = (
+            f" (registros ya publicados en Dataset: {published_count})"
+            if published_count > 0
+            else ""
+        )
+        message = f"Error durante la extracción de Municipalidades{partial_note}: {exc}"
         actor.log.error(message)
         await actor.fail(status_message=message)
         return None
@@ -91,12 +115,13 @@ async def run_with_actor(
 
     await actor.set_status_message(
         f"Extracción municipal completada ({summary}). "
-        f"Registros extraídos: {len(records)}."
+        f"Registros publicados en Dataset: {published_count}."
     )
     actor.log.info(
-        f"Extracción municipal finalizada correctamente. Total registros: {len(records)}."
+        "Extracción municipal finalizada correctamente. "
+        f"Total registros publicados: {published_count}."
     )
-    return records
+    return published_count
 
 
 async def main() -> None:

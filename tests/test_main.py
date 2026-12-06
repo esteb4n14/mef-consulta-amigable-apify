@@ -29,9 +29,13 @@ class _FakeActor:
         self.log = _FakeLog()
         self.status_messages: list[str] = []
         self.failed_messages: list[str] = []
+        self.pushed_batches: list[list[dict[str, Any]]] = []
 
     async def get_input(self) -> Any:
         return self._payload
+
+    async def push_data(self, data: list[dict[str, Any]]) -> None:
+        self.pushed_batches.append(list(data))
 
     async def set_status_message(self, message: str) -> None:
         self.status_messages.append(message)
@@ -49,7 +53,7 @@ class _FakeDriver:
 
 
 @pytest.mark.asyncio
-async def test_run_with_actor_municipalidades_ejecuta_y_cierra_driver() -> None:
+async def test_run_with_actor_municipalidades_publica_por_lote_y_cierra_driver() -> None:
     actor = _FakeActor(
         {
             "route": "MUNICIPALIDADES",
@@ -61,41 +65,66 @@ async def test_run_with_actor_municipalidades_ejecuta_y_cierra_driver() -> None:
     )
     fake_driver = _FakeDriver()
 
-    def _extractor(driver: Any, config: ActorConfig, logger: Any = None) -> list[dict[str, Any]]:
+    def _extractor(
+        driver: Any,
+        config: ActorConfig,
+        logger: Any = None,
+        on_batch: Any = None,
+        collect_records: bool = True,
+    ) -> list[dict[str, Any]]:
         assert driver is fake_driver
         assert config.route == "MUNICIPALIDADES"
-        return [{"Año": 2025, "Municipalidad": "DEMO"}]
+        assert collect_records is False
+        assert on_batch is not None
+        on_batch([{"Año": 2025, "Municipalidad": "MUNI 1"}])
+        on_batch(
+            [
+                {"Año": 2025, "Municipalidad": "MUNI 2"},
+                {"Año": 2025, "Municipalidad": "MUNI 3"},
+            ]
+        )
+        return []
 
-    records = await run_with_actor(
+    total = await run_with_actor(
         actor,
         driver_factory=lambda: fake_driver,
         municipal_extractor=_extractor,
     )
 
-    assert records == [{"Año": 2025, "Municipalidad": "DEMO"}]
+    assert total == 3
+    assert len(actor.pushed_batches) == 2
     assert fake_driver.quit_called is True
     assert not actor.failed_messages
     assert len(actor.status_messages) == 1
-    assert "Registros extraídos: 1" in actor.status_messages[0]
+    assert "Registros publicados en Dataset: 3" in actor.status_messages[0]
 
 
 @pytest.mark.asyncio
-async def test_run_with_actor_cierra_driver_si_falla_extraccion() -> None:
+async def test_run_with_actor_fallo_parcial_informa_publicados_y_cierra_driver() -> None:
     actor = _FakeActor({"route": "MUNICIPALIDADES", "startYear": 2025, "endYear": 2025})
     fake_driver = _FakeDriver()
 
-    def _failing_extractor(driver: Any, config: ActorConfig, logger: Any = None) -> list[dict[str, Any]]:
+    def _failing_extractor(
+        driver: Any,
+        config: ActorConfig,
+        logger: Any = None,
+        on_batch: Any = None,
+        collect_records: bool = True,
+    ) -> list[dict[str, Any]]:
+        on_batch([{"Año": 2025, "Municipalidad": "MUNI 1"}])
         raise RuntimeError("Error simulado en portal")
 
-    records = await run_with_actor(
+    total = await run_with_actor(
         actor,
         driver_factory=lambda: fake_driver,
         municipal_extractor=_failing_extractor,
     )
 
-    assert records is None
+    assert total is None
+    assert len(actor.pushed_batches) == 1
     assert fake_driver.quit_called is True
     assert len(actor.failed_messages) == 1
+    assert "registros ya publicados en Dataset: 1" in actor.failed_messages[0]
     assert "Error simulado en portal" in actor.failed_messages[0]
 
 
@@ -103,9 +132,9 @@ async def test_run_with_actor_cierra_driver_si_falla_extraccion() -> None:
 async def test_run_with_actor_rechaza_sectores_hasta_mef05() -> None:
     actor = _FakeActor({"route": "SECTORES", "startYear": 2025, "endYear": 2025})
 
-    records = await run_with_actor(actor)
+    total = await run_with_actor(actor)
 
-    assert records is None
+    assert total is None
     assert len(actor.failed_messages) == 1
     assert "MEF-05" in actor.failed_messages[0]
 
@@ -121,16 +150,16 @@ async def test_run_with_actor_combinacion_invalida_marca_fallo() -> None:
         }
     )
 
-    records = await run_with_actor(actor)
+    total = await run_with_actor(actor)
 
-    assert records is None
+    assert total is None
     assert not actor.status_messages
     assert len(actor.failed_messages) == 1
     assert "Configuración de entrada inválida" in actor.failed_messages[0]
 
 
 @pytest.mark.asyncio
-async def test_main_con_almacenamiento_local_apify(
+async def test_main_con_almacenamiento_local_apify_guarda_dataset(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     storage_dir = tmp_path / "apify_storage"
@@ -149,12 +178,29 @@ async def test_main_con_almacenamiento_local_apify(
     )
 
     fake_driver = _FakeDriver()
+
+    def _stub_extractor(
+        driver: Any,
+        config: ActorConfig,
+        logger: Any = None,
+        on_batch: Any = None,
+        collect_records: bool = True,
+    ) -> list[dict[str, Any]]:
+        assert collect_records is False
+        on_batch(
+            [
+                {
+                    "Año": 2025,
+                    "Departamento": "01: AMAZONAS",
+                    "Provincia": "0101: CHACHAPOYAS",
+                    "Municipalidad": "010101-300001: MUNICIPALIDAD PROVINCIAL DE CHACHAPOYAS",
+                }
+            ]
+        )
+        return []
+
     monkeypatch.setattr(main_module, "create_chrome_driver", lambda: fake_driver)
-    monkeypatch.setattr(
-        main_module,
-        "extract_municipalities",
-        lambda driver, config, logger=None: [{"Año": 2025}],
-    )
+    monkeypatch.setattr(main_module, "extract_municipalities", _stub_extractor)
     monkeypatch.setenv("APIFY_LOCAL_STORAGE_DIR", str(storage_dir))
 
     with pytest.raises(SystemExit) as exc_info:
@@ -162,3 +208,13 @@ async def test_main_con_almacenamiento_local_apify(
 
     assert exc_info.value.code == 0
     assert fake_driver.quit_called is True
+
+    dataset_files = sorted(
+        p
+        for p in (storage_dir / "datasets" / "default").glob("*.json")
+        if p.name != "__metadata__.json"
+    )
+    assert len(dataset_files) == 1
+    saved_item = json.loads(dataset_files[0].read_text(encoding="utf-8"))
+    assert saved_item["Año"] == 2025
+    assert saved_item["Departamento"] == "01: AMAZONAS"

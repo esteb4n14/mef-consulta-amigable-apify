@@ -1,0 +1,80 @@
+{
+  "actorSpecification": 1,
+  "fields": {
+    "type": "object",
+    "properties": {
+      "Año": {
+        "type": "integer",
+        "title": "Año fiscal"
+      },
+      "Departamento": {
+        "type": "string",
+        "title": "Departamento"
+      },
+      "Provincia": {
+        "type": "string",
+        "title": "Provincia"
+      },
+      "Municipalidad": {
+        "type": "string",
+        "title": "Municipalidad"
+      },
+      "PIA": {
+        "type": "string",
+        "title": "PIA"
+      },
+      "PIM": {
+        "type": "string",
+        "title": "PIM"
+      },
+      "Certificación": {
+        "type": "string",
+        "title": "Certificación"
+      },
+      "Compromiso Anual": {
+        "type": "string",
+        "title": "Compromiso Anual"
+      },
+      "Atención de Compromiso Mensual": {
+        "type": "string",
+        "title": "Atención de Compromiso Mensual"
+      },
+      "Devengado": {
+        "type": "string",
+        "title": "Devengado"
+      },
+      "Girado": {
+        "type": "string",
+        "title": "Girado"
+      },
+      "Avance %": {
+        "type": "string",
+        "title": "Avance %"
+      }
+    }
+  },
+  "views": {
+    "overview": {
+      "title": "Ejecución del gasto MEF",
+      "transformation": {
+        "fields": [
+          "Año",
+          "Departamento",
+          "Provincia",
+          "Municipalidad",
+          "PIA",
+          "PIM",
+          "Certificación",
+          "Compromiso Anual",
+          "Atención de Compromiso Mensual",
+          "Devengado",
+          "Girado",
+          "Avance %"
+        ]
+      },
+      "display": {
+        "component": "table"
+      }
+    }
+  }
+}

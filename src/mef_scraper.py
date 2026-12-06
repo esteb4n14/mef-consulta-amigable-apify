@@ -28,6 +28,7 @@ class _ExtractionState:
     records: list[Record]
     headers: list[str]
     total_count: int = 0
+    collect_records: bool = True
 
 
 def matches_filter(item_text: str, filters: tuple[str, ...]) -> bool:
@@ -296,7 +297,8 @@ def _navigate_levels(
             batch = batch[:remaining]
 
         state.total_count += len(batch)
-        state.records.extend(batch)
+        if state.collect_records:
+            state.records.extend(batch)
         if on_batch and batch:
             on_batch(batch)
 
@@ -306,9 +308,14 @@ def extract_municipalities(
     config: ActorConfig,
     logger: Any | None = None,
     on_batch: BatchCallback | None = None,
+    collect_records: bool = True,
 ) -> list[Record]:
     """Ejecuta la extracción municipal para los años y filtros configurados."""
-    state = _ExtractionState(records=[], headers=[])
+    state = _ExtractionState(
+        records=[],
+        headers=[],
+        collect_records=collect_records,
+    )
     navigate_to_portal(driver, MEF_URL)
 
     for year in config.years:

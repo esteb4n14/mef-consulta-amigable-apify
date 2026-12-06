@@ -67,7 +67,7 @@
 - La prueba compara resultados con el comportamiento de referencia.
 
 #### MEF-04 — Publicar resultados en Dataset
-**Estado:** PROPUESTA  
+**Estado:** HECHA  
 **Objetivo:** guardar cada registro extraído en el Dataset de Apify.
 
 **Criterios de aceptación propuestos:**

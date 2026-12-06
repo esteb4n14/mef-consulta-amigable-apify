@@ -372,3 +372,14 @@ def test_extract_municipalities_filtra_respeta_max_items_y_estructura(
         "Girado": "78,691,570",
         "Avance %": "59.6",
     }
+
+    streamed_batches: list[list[dict[str, str | int]]] = []
+    streamed = extract_municipalities(
+        driver,
+        config,
+        on_batch=streamed_batches.append,
+        collect_records=False,
+    )
+    assert streamed == []
+    assert len(streamed_batches) == 1
+    assert streamed_batches[0] == records
