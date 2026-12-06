@@ -72,7 +72,11 @@ Adaptar el repositorio `AlexEvanan/Web-Scraping-Consulta-Amigable-MEF` para conv
   - Se creó `.actor/dataset_schema.json` enlazado desde `.actor/actor.json` (`storages.dataset`) y se documentó el esquema de salida en `README.md`.
   - Se habilitó `collect_records=False` en `extract_municipalities()` y streaming seguro vía `asyncio.to_thread` + `asyncio.run_coroutine_threadsafe(actor.push_data(batch), loop).result()` en `src/main.py`, evitando acumular registros en RAM e informando total publicado (incluidos parciales ante fallo).
   - Se verificaron `47` pruebas en `pytest`, validación JSON y ejecución controlada real del Actor escribiendo 5 registros en `storage/mef04_live/datasets/default/`.
-- Siguiente paso: refinar `MEF-06` (integrar limpieza y normalización).
+- Se completó `MEF-06` (limpieza y normalización por lote):
+  - Se creó `src/cleaner.py` sin dependencias externas (`parse_numeric`, `split_code_and_name`, `clean_record`, `clean_batch`) reemplazando las columnas compuestas por `*_Codigo` y `*_Nombre`, y convirtiendo las 8 columnas numéricas a `float` (o `None` si vacías/inválidas).
+  - Se integró `clean_batch()` en `src/main.py` dentro de `push_batch` antes de `actor.push_data()`.
+  - `52` pruebas unitarias aprobadas en `pytest` (Python 3.13).
+- Siguiente paso: refinar `MEF-07` (mejorar progreso y mensajes de error).
 
 ### 2026-12-05
 - Se completó `MEF-05` (extracción de `SECTORES`):

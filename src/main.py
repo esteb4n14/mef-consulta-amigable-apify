@@ -7,6 +7,7 @@ from typing import Any
 from apify import Actor
 
 from .browser import create_chrome_driver
+from .cleaner import clean_batch
 from .input_config import ActorConfig, validate_input
 from .mef_scraper import Record, extract_route
 
@@ -75,9 +76,10 @@ async def run_with_actor(
         nonlocal published_count
         if not batch:
             return
-        future = asyncio.run_coroutine_threadsafe(actor.push_data(batch), loop)
+        cleaned_batch = clean_batch(batch, config.route)
+        future = asyncio.run_coroutine_threadsafe(actor.push_data(cleaned_batch), loop)
         future.result()
-        published_count += len(batch)
+        published_count += len(cleaned_batch)
 
     driver = None
     try:

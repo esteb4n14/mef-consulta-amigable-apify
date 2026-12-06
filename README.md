@@ -2,7 +2,7 @@
 
 Adaptación incremental del scraper `AlexEvanan/Web-Scraping-Consulta-Amigable-MEF` a un Actor de Apify para usuarios sin conocimientos técnicos.
 
-> Estado actual: **MEF-05** (extracción de `MUNICIPALIDADES` y `SECTORES` con Selenium headless y publicación incremental por lote en el Dataset de Apify; limpieza/normalización pendiente para `MEF-06`).
+> Estado actual: **MEF-06** (extracción de `MUNICIPALIDADES` y `SECTORES` con Selenium headless, limpieza/normalización por lote y publicación incremental en el Dataset de Apify; mejoras de progreso/errores pendientes para `MEF-07`).
 
 ## Estructura del proyecto
 

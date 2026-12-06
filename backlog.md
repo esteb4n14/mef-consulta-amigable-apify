@@ -88,7 +88,7 @@
 ### Fase 3 — Datos y robustez
 
 #### MEF-06 — Integrar limpieza y normalización
-**Estado:** PROPUESTA  
+**Estado:** HECHA  
 **Objetivo:** integrar el procesamiento que actualmente realiza el módulo de limpieza.
 
 **Criterios de aceptación propuestos:**

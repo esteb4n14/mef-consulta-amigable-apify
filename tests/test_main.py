@@ -169,7 +169,7 @@ async def test_run_with_actor_sectores_publica_lotes() -> None:
 
     assert total == 1
     assert len(actor.pushed_batches) == 1
-    assert actor.pushed_batches[0][0]["Sector"].startswith("01:")
+    assert actor.pushed_batches[0][0]["Sector_Codigo"] == "01"
     assert fake_driver.quit_called is True
     assert actor.failed_messages == []
 
@@ -252,4 +252,5 @@ async def test_main_con_almacenamiento_local_apify_guarda_dataset(
     assert len(dataset_files) == 1
     saved_item = json.loads(dataset_files[0].read_text(encoding="utf-8"))
     assert saved_item["Año"] == 2025
-    assert saved_item["Departamento"] == "01: AMAZONAS"
+    assert saved_item["Departamento_Codigo"] == "01"
+    assert saved_item["Departamento_Nombre"] == "AMAZONAS"
