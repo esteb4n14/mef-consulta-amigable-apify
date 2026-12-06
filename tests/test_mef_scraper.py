@@ -342,6 +342,11 @@ def test_extract_municipalities_filtra_respeta_max_items_y_estructura(
     )
     monkeypatch.setattr(
         mef_scraper,
+        "get_available_years",
+        lambda d, elem_id, timeout=15: [2024, 2025],
+    )
+    monkeypatch.setattr(
+        mef_scraper,
         "select_dropdown_option",
         lambda d, elem_id, opt, timeout=15, max_retries=3: d.select_year(opt),
     )
@@ -397,3 +402,21 @@ def test_routes_sectores_definicion_completa() -> None:
     assert sectores["level_4"].filter_key == "pliegos"
     assert sectores["level_5"].table_id == "ctl00_CPH1_Mt0"
     assert sectores["level_5"].next_level is None
+
+
+def test_extract_route_rechaza_anio_no_disponible_en_portal(monkeypatch: Any) -> None:
+    from src.mef_scraper import extract_route
+
+    monkeypatch.setattr("src.mef_scraper.navigate_to_portal", lambda d, url: None)
+    monkeypatch.setattr(
+        "src.mef_scraper.get_available_years",
+        lambda d, eid, timeout=15: [2024, 2025],
+    )
+    config = ActorConfig(
+        route="MUNICIPALIDADES",
+        start_year=2026,
+        end_year=2026,
+    )
+
+    with pytest.raises(ValueError, match="Años disponibles: 2024, 2025"):
+        extract_route(object(), config)

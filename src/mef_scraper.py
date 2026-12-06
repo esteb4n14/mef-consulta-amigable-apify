@@ -101,6 +101,24 @@ def click_on_element(
             ) from exc
 
 
+def get_available_years(
+    driver: Any,
+    element_id: str,
+    timeout: int = DEFAULT_TIMEOUT_SECONDS,
+) -> list[int]:
+    """Obtiene los años numéricos disponibles en el selector del portal."""
+    select_element = WebDriverWait(driver, timeout).until(
+        EC.presence_of_element_located((By.ID, element_id))
+    )
+    select = Select(select_element)
+    years: list[int] = []
+    for option in select.options:
+        text = (option.get_attribute("value") or option.text or "").strip()
+        if text.isdigit():
+            years.append(int(text))
+    return sorted(years)
+
+
 def select_dropdown_option(
     driver: Any,
     element_id: str,
@@ -321,6 +339,17 @@ def extract_route(
         collect_records=collect_records,
     )
     navigate_to_portal(driver, MEF_URL)
+
+    available_years = get_available_years(driver, GLOBAL_SELECTORS["year_dropdown"])
+    if available_years:
+        missing_years = [y for y in config.years if y not in available_years]
+        if missing_years:
+            available_str = ", ".join(str(y) for y in available_years)
+            missing_str = ", ".join(str(y) for y in missing_years)
+            raise ValueError(
+                f"Año(s) no disponibles en el portal MEF: {missing_str}. "
+                f"Años disponibles: {available_str}."
+            )
 
     for year in config.years:
         if _limit_reached(config, state):

@@ -79,7 +79,10 @@ Adaptar el repositorio `AlexEvanan/Web-Scraping-Consulta-Amigable-MEF` para conv
 - Se completó `MEF-07` (progreso y mensajes de error):
   - `src/main.py` ahora actualiza `status_message` al iniciar, tras cada lote publicado, al finalizar sin resultados (con advertencia) y en fallos con contexto claro.
   - `53` pruebas unitarias aprobadas en `pytest` (Python 3.13).
-- Siguiente paso: refinar `MEF-08` (configurar años y opciones disponibles).
+- Se completó `MEF-08` (validación dinámica de años disponibles):
+  - `src/mef_scraper.py` añade `get_available_years()` y valida en `extract_route()` que los años solicitados existan en `ctl00_CPH1_DrpYear`, lanzando `ValueError` con la lista de años disponibles si alguno falta.
+  - `54` pruebas unitarias aprobadas en `pytest` (Python 3.13).
+- Siguiente paso: `MEF-09` (documentar y preparar publicación).
 
 ### 2026-12-05
 - Se completó `MEF-05` (extracción de `SECTORES`):

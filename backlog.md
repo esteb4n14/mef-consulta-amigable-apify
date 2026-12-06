@@ -106,7 +106,7 @@
 - Una ejecución fallida deja un estado y mensaje comprensibles.
 
 #### MEF-08 — Configurar años y opciones disponibles
-**Estado:** PROPUESTA  
+**Estado:** HECHA  
 **Objetivo:** evitar que el usuario tenga que modificar el código para cambiar parámetros admitidos.
 
 **Criterios de aceptación propuestos:**
