@@ -1,28 +1,30 @@
 # Actor Apify — MEF Consulta Amigable
 
-Adaptación incremental del scraper `AlexEvanan/Web-Scraping-Consulta-Amigable-MEF` a un Actor de Apify para usuarios sin conocimientos técnicos.
+Actor de Apify en Python 3.13 y Selenium headless para extraer, normalizar y publicar en Dataset la ejecución del gasto público del portal **Consulta Amigable** del Ministerio de Economía y Finanzas (MEF) de Perú.
 
-> Estado actual: **MEF-09** (listo para pruebas de aceptación y publicación: rutas `MUNICIPALIDADES` y `SECTORES` habilitadas, limpieza/normalización por lote, mensajes de progreso y validación dinámica de años contra el portal MEF).
+## Arquitectura y estructura
 
-## Estructura del proyecto
-
-- `.actor/actor.json`: configuración del Actor Apify y referencia a `dataset_schema.json`.
-- `.actor/input_schema.json`: formulario de entrada para usuarios no técnicos.
-- `.actor/dataset_schema.json`: esquema y vista de tabla del Dataset de salida normalizado.
-- `src/`: código del Actor (`input_config.py`, `routes.py`, `browser.py`, `mef_scraper.py`, `cleaner.py`, `main.py`, `__main__.py`).
-- `tests/`: pruebas unitarias con `pytest`.
-- `Dockerfile`, `requirements.txt`, `requirements-dev.txt`: entorno reproducible en Python 3.13 con `apify/actor-python-selenium:3.13`.
-- `Web-Scraping-Consulta-Amigable-MEF/`: copia local de referencia (solo lectura, excluida de Git).
+- `.actor/actor.json`: configuración del Actor Apify y enlace al esquema de entrada y salida.
+- `.actor/input_schema.json`: definición del formulario de entrada.
+- `.actor/dataset_schema.json`: esquema y vista de tabla del Dataset de salida.
+- `src/input_config.py`: validación de parámetros y dependencias jerárquicas entre filtros.
+- `src/routes.py`: definición declarativa de URL, selectores y niveles para `MUNICIPALIDADES` y `SECTORES`.
+- `src/browser.py`: configuración de Chrome headless para Selenium.
+- `src/mef_scraper.py`: navegación por niveles, validación dinámica de años disponibles, reintentos acotados y extracción por lotes.
+- `src/cleaner.py`: normalización por lote (separación de códigos/nombres y conversión numérica sin dependencias externas).
+- `src/main.py`: orquestación asíncrona, streaming incremental al Dataset (`push_data`), mensajes de estado y manejo de errores.
+- `tests/`: suite de pruebas unitarias con `pytest`.
+- `Dockerfile`, `requirements.txt`, `requirements-dev.txt`: entorno reproducible basado en `apify/actor-python-selenium:3.13`.
 
 ## Parámetros de entrada (`INPUT.json`)
 
 - `route` *(obligatorio)*: `"MUNICIPALIDADES"` o `"SECTORES"`.
-- `startYear`, `endYear` *(obligatorios)*: rango inclusivo de años fiscales (`startYear <= endYear`). La disponibilidad real de los años se valida dinámicamente contra el selector del portal MEF al iniciar la ejecución.
-- `departments`, `provinces` *(opcionales, solo `MUNICIPALIDADES`)*: filtros jerárquicos (coincidencia por código, nombre o texto completo); `provinces` requiere indicar al menos un departamento en `departments`.
-- `sectors`, `pliegos` *(opcionales, solo `SECTORES`)*: filtros jerárquicos; `pliegos` requiere indicar al menos un sector en `sectors`.
+- `startYear`, `endYear` *(obligatorios)*: rango inclusivo de años fiscales (`startYear <= endYear`). La disponibilidad real se valida dinámicamente contra el selector de años del portal MEF.
+- `departments`, `provinces` *(opcionales, solo `MUNICIPALIDADES`)*: filtros jerárquicos por código, nombre o texto completo; `provinces` requiere al menos un departamento en `departments`.
+- `sectors`, `pliegos` *(opcionales, solo `SECTORES`)*: filtros jerárquicos; `pliegos` requiere al menos un sector en `sectors`.
 - `maxItems` *(opcional)*: límite máximo de registros a extraer (`>= 1`).
 
-### Ejemplos de configuración acotada
+### Ejemplos de configuración
 
 **Municipalidades:**
 ```json
@@ -46,38 +48,37 @@ Adaptación incremental del scraper `AlexEvanan/Web-Scraping-Consulta-Amigable-M
 }
 ```
 
-## Esquema de salida (Dataset de Apify)
+## Esquema de salida (Dataset)
 
 Cada registro publicado en el Dataset se normaliza por lote:
-- Las columnas jerárquicas se separan en `*_Codigo` (`string`) y `*_Nombre` (`string`):
-  - En `MUNICIPALIDADES`: `Departamento_Codigo`, `Departamento_Nombre`, `Provincia_Codigo`, `Provincia_Nombre`, `Municipalidad_Codigo`, `Municipalidad_Nombre`.
-  - En `SECTORES`: `Sector_Codigo`, `Sector_Nombre`, `Pliego_Codigo`, `Pliego_Nombre`, `Ejecutora_Codigo`, `Ejecutora_Nombre`.
+- Columnas jerárquicas separadas en `*_Codigo` (`string`) y `*_Nombre` (`string`):
+  - `MUNICIPALIDADES`: `Departamento_Codigo`, `Departamento_Nombre`, `Provincia_Codigo`, `Provincia_Nombre`, `Municipalidad_Codigo`, `Municipalidad_Nombre`.
+  - `SECTORES`: `Sector_Codigo`, `Sector_Nombre`, `Pliego_Codigo`, `Pliego_Nombre`, `Ejecutora_Codigo`, `Ejecutora_Nombre`.
 - `Año` (`integer`).
 - Montos y avance (`number` o `null` si está vacío): `PIA`, `PIM`, `Certificación`, `Compromiso Anual`, `Atención de Compromiso Mensual`, `Devengado`, `Girado`, `Avance %`.
 
-## Configuración local en Windows (Python 3.13)
+## Pruebas y ejecución local
 
+### Instalar dependencias de desarrollo (Windows / Python 3.13)
 ```powershell
 py -3.13 -m pip install --target .\.venv_pkgs -r requirements-dev.txt
 $env:PYTHONPATH = ".\.venv_pkgs;."
 ```
 
-## Comandos de prueba y ejecución
-
-### Ejecutar pruebas automatizadas (offline)
+### Ejecutar pruebas unitarias
 ```powershell
 $env:PYTHONPATH = ".\.venv_pkgs;."
 py -3.13 -m pytest -q
 ```
 
-### Ejecutar el Actor en local (guarda resultados en `storage/datasets/default/`)
+### Ejecutar el Actor en local
 ```powershell
 $env:PYTHONPATH = ".\.venv_pkgs;."
 $env:APIFY_LOCAL_STORAGE_DIR = ".\storage"
 py -3.13 -m src
 ```
 
-### Construir y probar con Docker (`apify/actor-python-selenium:3.13`)
+### Construir y ejecutar con Docker
 ```powershell
 docker build -t mef-actor:dev .
 docker run --rm -e APIFY_LOCAL_STORAGE_DIR=/tmp/storage mef-actor:dev
