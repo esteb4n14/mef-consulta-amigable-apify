@@ -22,6 +22,9 @@ class _FakeLog:
     def error(self, msg: str) -> None:
         self.errors.append(msg)
 
+    def warning(self, msg: str) -> None:
+        self.infos.append(msg)
+
 
 class _FakeActor:
     def __init__(self, payload: Any) -> None:
@@ -95,8 +98,8 @@ async def test_run_with_actor_municipalidades_publica_por_lote_y_cierra_driver()
     assert len(actor.pushed_batches) == 2
     assert fake_driver.quit_called is True
     assert not actor.failed_messages
-    assert len(actor.status_messages) == 1
-    assert "Registros publicados en Dataset: 3" in actor.status_messages[0]
+    assert len(actor.status_messages) == 4
+    assert "Registros publicados en Dataset: 3" in actor.status_messages[-1]
 
 
 @pytest.mark.asyncio
@@ -172,6 +175,29 @@ async def test_run_with_actor_sectores_publica_lotes() -> None:
     assert actor.pushed_batches[0][0]["Sector_Codigo"] == "01"
     assert fake_driver.quit_called is True
     assert actor.failed_messages == []
+    assert any("SECTORES" in msg for msg in actor.status_messages)
+
+
+@pytest.mark.asyncio
+async def test_run_with_actor_sin_resultados_informa_advertencia() -> None:
+    actor = _FakeActor(
+        {
+            "route": "SECTORES",
+            "startYear": 2025,
+            "endYear": 2025,
+        }
+    )
+    fake_driver = _FakeDriver()
+
+    total = await run_with_actor(
+        actor,
+        driver_factory=lambda: fake_driver,
+        municipal_extractor=lambda *args, **kwargs: [],
+    )
+
+    assert total == 0
+    assert actor.failed_messages == []
+    assert any("sin resultados" in msg for msg in actor.status_messages)
 
 
 @pytest.mark.asyncio

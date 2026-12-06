@@ -68,6 +68,7 @@ async def run_with_actor(
 
     summary = format_config_summary(config)
     actor.log.info(f"Configuración validada. {summary}")
+    await actor.set_status_message(f"Iniciando extracción ({summary})...")
 
     loop = asyncio.get_running_loop()
     published_count = 0
@@ -77,9 +78,14 @@ async def run_with_actor(
         if not batch:
             return
         cleaned_batch = clean_batch(batch, config.route)
-        future = asyncio.run_coroutine_threadsafe(actor.push_data(cleaned_batch), loop)
-        future.result()
+        asyncio.run_coroutine_threadsafe(actor.push_data(cleaned_batch), loop).result()
         published_count += len(cleaned_batch)
+        asyncio.run_coroutine_threadsafe(
+            actor.set_status_message(
+                f"Extrayendo {config.route}... {published_count} registros publicados."
+            ),
+            loop,
+        ).result()
 
     driver = None
     try:
@@ -98,7 +104,10 @@ async def run_with_actor(
             if published_count > 0
             else ""
         )
-        message = f"Error durante la extracción de Municipalidades{partial_note}: {exc}"
+        message = (
+            f"No se pudo completar la extracción de {config.route}{partial_note}: "
+            f"{type(exc).__name__}: {exc}"
+        )
         actor.log.error(message)
         await actor.fail(status_message=message)
         return None
@@ -106,12 +115,21 @@ async def run_with_actor(
         if driver is not None:
             driver.quit()
 
+    if published_count == 0:
+        empty_message = (
+            f"Extracción de {config.route} finalizada sin resultados ({summary}). "
+            "Verifica los años o filtros ingresados."
+        )
+        actor.log.warning(empty_message)
+        await actor.set_status_message(empty_message)
+        return 0
+
     await actor.set_status_message(
-        f"Extracción municipal completada ({summary}). "
+        f"Extracción de {config.route} completada ({summary}). "
         f"Registros publicados en Dataset: {published_count}."
     )
     actor.log.info(
-        "Extracción municipal finalizada correctamente. "
+        f"Extracción de {config.route} finalizada correctamente. "
         f"Total registros publicados: {published_count}."
     )
     return published_count

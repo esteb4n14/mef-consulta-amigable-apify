@@ -76,7 +76,10 @@ Adaptar el repositorio `AlexEvanan/Web-Scraping-Consulta-Amigable-MEF` para conv
   - Se creó `src/cleaner.py` sin dependencias externas (`parse_numeric`, `split_code_and_name`, `clean_record`, `clean_batch`) reemplazando las columnas compuestas por `*_Codigo` y `*_Nombre`, y convirtiendo las 8 columnas numéricas a `float` (o `None` si vacías/inválidas).
   - Se integró `clean_batch()` en `src/main.py` dentro de `push_batch` antes de `actor.push_data()`.
   - `52` pruebas unitarias aprobadas en `pytest` (Python 3.13).
-- Siguiente paso: refinar `MEF-07` (mejorar progreso y mensajes de error).
+- Se completó `MEF-07` (progreso y mensajes de error):
+  - `src/main.py` ahora actualiza `status_message` al iniciar, tras cada lote publicado, al finalizar sin resultados (con advertencia) y en fallos con contexto claro.
+  - `53` pruebas unitarias aprobadas en `pytest` (Python 3.13).
+- Siguiente paso: refinar `MEF-08` (configurar años y opciones disponibles).
 
 ### 2026-12-05
 - Se completó `MEF-05` (extracción de `SECTORES`):

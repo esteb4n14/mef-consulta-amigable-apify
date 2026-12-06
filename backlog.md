@@ -97,7 +97,7 @@
 - Se conserva trazabilidad de los datos originales cuando sea necesario.
 
 #### MEF-07 — Mejorar progreso y mensajes de error
-**Estado:** PROPUESTA  
+**Estado:** HECHA  
 **Objetivo:** hacer comprensible la ejecución para usuarios no técnicos.
 
 **Criterios de aceptación propuestos:**
