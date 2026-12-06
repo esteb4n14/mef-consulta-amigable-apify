@@ -82,7 +82,9 @@ Adaptar el repositorio `AlexEvanan/Web-Scraping-Consulta-Amigable-MEF` para conv
 - Se completó `MEF-08` (validación dinámica de años disponibles):
   - `src/mef_scraper.py` añade `get_available_years()` y valida en `extract_route()` que los años solicitados existan en `ctl00_CPH1_DrpYear`, lanzando `ValueError` con la lista de años disponibles si alguno falta.
   - `54` pruebas unitarias aprobadas en `pytest` (Python 3.13).
-- Siguiente paso: `MEF-09` (documentar y preparar publicación).
+- Se completó `MEF-09` (documentación y preparación para publicación):
+  - `.actor/dataset_schema.json` y `README.md` actualizados con el esquema normalizado, ejemplos para `MUNICIPALIDADES` y `SECTORES` y comandos en Python 3.13 / Docker.
+  - `54` pruebas unitarias aprobadas en `pytest`; JSONs de `.actor/` validados. Publicación en Apify pendiente de autorización explícita.
 
 ### 2026-12-05
 - Se completó `MEF-05` (extracción de `SECTORES`):

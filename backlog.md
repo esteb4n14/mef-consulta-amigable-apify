@@ -116,7 +116,7 @@
 ### Fase 4 — Entrega
 
 #### MEF-09 — Documentar y preparar publicación
-**Estado:** PROPUESTA  
+**Estado:** HECHA  
 **Objetivo:** dejar el Actor listo para pruebas de aceptación y publicación.
 
 **Criterios de aceptación propuestos:**

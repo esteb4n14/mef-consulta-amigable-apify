@@ -3,54 +3,27 @@
   "fields": {
     "type": "object",
     "properties": {
-      "Año": {
-        "type": "integer",
-        "title": "Año fiscal"
-      },
-      "Departamento": {
-        "type": "string",
-        "title": "Departamento"
-      },
-      "Provincia": {
-        "type": "string",
-        "title": "Provincia"
-      },
-      "Municipalidad": {
-        "type": "string",
-        "title": "Municipalidad"
-      },
-      "PIA": {
-        "type": "string",
-        "title": "PIA"
-      },
-      "PIM": {
-        "type": "string",
-        "title": "PIM"
-      },
-      "Certificación": {
-        "type": "string",
-        "title": "Certificación"
-      },
-      "Compromiso Anual": {
-        "type": "string",
-        "title": "Compromiso Anual"
-      },
-      "Atención de Compromiso Mensual": {
-        "type": "string",
-        "title": "Atención de Compromiso Mensual"
-      },
-      "Devengado": {
-        "type": "string",
-        "title": "Devengado"
-      },
-      "Girado": {
-        "type": "string",
-        "title": "Girado"
-      },
-      "Avance %": {
-        "type": "string",
-        "title": "Avance %"
-      }
+      "Año": { "type": "integer", "title": "Año fiscal" },
+      "Departamento_Codigo": { "type": "string", "title": "Código Departamento" },
+      "Departamento_Nombre": { "type": "string", "title": "Departamento" },
+      "Provincia_Codigo": { "type": "string", "title": "Código Provincia" },
+      "Provincia_Nombre": { "type": "string", "title": "Provincia" },
+      "Municipalidad_Codigo": { "type": "string", "title": "Código Municipalidad" },
+      "Municipalidad_Nombre": { "type": "string", "title": "Municipalidad" },
+      "Sector_Codigo": { "type": "string", "title": "Código Sector" },
+      "Sector_Nombre": { "type": "string", "title": "Sector" },
+      "Pliego_Codigo": { "type": "string", "title": "Código Pliego" },
+      "Pliego_Nombre": { "type": "string", "title": "Pliego" },
+      "Ejecutora_Codigo": { "type": "string", "title": "Código Ejecutora" },
+      "Ejecutora_Nombre": { "type": "string", "title": "Ejecutora" },
+      "PIA": { "type": "number", "title": "PIA" },
+      "PIM": { "type": "number", "title": "PIM" },
+      "Certificación": { "type": "number", "title": "Certificación" },
+      "Compromiso Anual": { "type": "number", "title": "Compromiso Anual" },
+      "Atención de Compromiso Mensual": { "type": "number", "title": "Atención de Compromiso Mensual" },
+      "Devengado": { "type": "number", "title": "Devengado" },
+      "Girado": { "type": "number", "title": "Girado" },
+      "Avance %": { "type": "number", "title": "Avance %" }
     }
   },
   "views": {
@@ -59,14 +32,14 @@
       "transformation": {
         "fields": [
           "Año",
-          "Departamento",
-          "Provincia",
-          "Municipalidad",
+          "Departamento_Nombre",
+          "Provincia_Nombre",
+          "Municipalidad_Nombre",
+          "Sector_Nombre",
+          "Pliego_Nombre",
+          "Ejecutora_Nombre",
           "PIA",
           "PIM",
-          "Certificación",
-          "Compromiso Anual",
-          "Atención de Compromiso Mensual",
           "Devengado",
           "Girado",
           "Avance %"
