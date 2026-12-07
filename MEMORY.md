@@ -91,3 +91,8 @@ Adaptar el repositorio `AlexEvanan/Web-Scraping-Consulta-Amigable-MEF` para conv
   - Se añadió `SECTORES_LEVELS` y el mapa `ROUTES` en `src/routes.py` con los selectores de Gobierno Nacional → Sector → Pliego → Ejecutora.
   - Se generalizó `extract_route()` en `src/mef_scraper.py` (manteniendo `extract_municipalities()` como alias compatible) y se habilitó `route="SECTORES"` en `src/main.py`.
   - Se verificaron `48` pruebas unitarias offline en `pytest` (Python 3.13). Pendiente prueba controlada en vivo contra el portal MEF para `SECTORES`.
+
+### 2026-12-07 — Correcciones y ajustes de publicación
+- Se agregó la sección **Origen y créditos** en `README.md` referenciando el repositorio original `AlexEvanan/Web-Scraping-Consulta-Amigable-MEF` (commit `7310a1b`).
+- Se creó `.actor/output_schema.json` y se enlazó en `.actor/actor.json` (`"output": "./output_schema.json"`, commit `b06ad95`).
+- Se corrigió `.actor/output_schema.json` reemplazando `actorSpecification` por `"actorOutputSchemaVersion": 1` con estructura raíz `"type": "object"` y `"properties"` para cumplir con la validación de Apify al importar desde GitHub (commit `819bedc`).
