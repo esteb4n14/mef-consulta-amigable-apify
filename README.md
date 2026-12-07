@@ -84,6 +84,10 @@ docker build -t mef-actor:dev .
 docker run --rm -e APIFY_LOCAL_STORAGE_DIR=/tmp/storage mef-actor:dev
 ```
 
+## Origen y créditos
+
+Este Actor está basado en el proyecto original [AlexEvanan/Web-Scraping-Consulta-Amigable-MEF](https://github.com/AlexEvanan/Web-Scraping-Consulta-Amigable-MEF), desarrollado por **Alex Evanan**, del cual se tomaron como base la estructura de rutas, los selectores del portal MEF y la lógica de extracción y limpieza.
+
 ## Licencia
 
 Este proyecto se distribuye bajo la licencia **MIT**. Consulta el archivo [LICENSE](LICENSE) para más detalles.
