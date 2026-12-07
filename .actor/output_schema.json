@@ -1,0 +1,14 @@
+{
+  "actorSpecification": 1,
+  "fields": {
+    "type": "object",
+    "properties": {
+      "dataset": {
+        "type": "string",
+        "title": "Dataset de ejecución del gasto MEF",
+        "description": "Resultados normalizados por lote de la extracción en Consulta Amigable MEF.",
+        "template": "{{links.apiDefaultDatasetUrl}}/items"
+      }
+    }
+  }
+}
