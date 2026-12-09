@@ -1,103 +1,138 @@
 # Actor Apify — MEF Consulta Amigable
 
-Actor de Apify en Python 3.13 y Selenium headless para extraer, normalizar y publicar en Dataset la ejecución del gasto público del portal **Consulta Amigable** del Ministerio de Economía y Finanzas (MEF) de Perú.
+Extrae de forma automática la ejecución del gasto público del portal **Consulta Amigable** del Ministerio de Economía y Finanzas (MEF) de Perú y guarda los resultados listos para analizar en Excel, CSV o JSON.
 
-## Arquitectura y estructura
+---
 
-- `.actor/actor.json`: configuración del Actor Apify y enlace al esquema de entrada y salida.
-- `.actor/input_schema.json`: definición del formulario de entrada.
-- `.actor/dataset_schema.json`: esquema y vista de tabla del Dataset de salida.
-- `.actor/output_schema.json`: definición de la salida estructurada del Actor en Apify.
-- `src/input_config.py`: validación de parámetros y dependencias jerárquicas entre filtros.
-- `src/routes.py`: definición declarativa de URL, selectores y niveles para `MUNICIPALIDADES`, `SECTORES` y `GOBIERNOS_REGIONALES`.
-- `src/browser.py`: configuración de Chrome headless para Selenium.
-- `src/mef_scraper.py`: navegación por niveles, validación dinámica de años disponibles, reintentos acotados y extracción por lotes.
-- `src/cleaner.py`: normalización por lote (separación de códigos/nombres y conversión numérica sin dependencias externas).
-- `src/main.py`: orquestación asíncrona, streaming incremental al Dataset (`push_data`), mensajes de estado y manejo de errores.
-- `tests/`: suite de pruebas unitarias con `pytest`.
-- `Dockerfile`, `requirements.txt`, `requirements-dev.txt`: entorno reproducible basado en `apify/actor-python-selenium:3.13`.
+## Parte 1: Guía rápida para usuarios
 
-## Parámetros de entrada (`INPUT.json`)
+No necesitas saber programar para usar este Actor. Solo completa el formulario de entrada en Apify (o `INPUT.json`) siguiendo estos pasos:
 
-- `route` *(obligatorio)*: `"MUNICIPALIDADES"`, `"SECTORES"` o `"GOBIERNOS_REGIONALES"`.
-- `startYear`, `endYear` *(obligatorios)*: rango inclusivo de años fiscales (`startYear <= endYear`). La disponibilidad real se valida dinámicamente contra el selector de años del portal MEF.
-- `activityProject` *(opcional, default `"TODOS"`)*: `"TODOS"`, `"ACTIVIDAD"` (gasto corriente) o `"PROYECTO"` (inversión).
-- `breakdownBy` *(opcional, default `"NINGUNO"`)*: desglose adicional de 1 dimensión dentro de la entidad final (`"MES"`, `"TRIMESTRE"`, `"FUENTE"`, `"GENERICA"`, `"FUNCION"`, `"CATEGORIA_PRESUPUESTAL"`). Requiere filtro de entidad (`municipalities`/`ejecutoras`) o `maxItems`.
-- `departments`, `provinces`, `municipalities` *(opcionales, solo `MUNICIPALIDADES`)*: filtros jerárquicos por código, nombre o texto completo; `provinces` requiere `departments`, y `municipalities` (soporta ubigeo/código o nombre parcial) requiere `provinces`.
-- `sectors`, `pliegos`, `ejecutoras` *(opcionales, solo `SECTORES` y `GOBIERNOS_REGIONALES`)*: filtros jerárquicos; `pliegos` requiere `sectors`, y `ejecutoras` (soporta código o nombre parcial) requiere `pliegos`.
-- `maxItems` *(opcional)*: límite máximo de registros a extraer (`>= 1`).
+### 1. Elige qué nivel de gobierno quieres consultar (`route`)
+- **`MUNICIPALIDADES`** *(Gobiernos Locales)*: municipalidades provinciales y distritales (disponible desde **2007**).
+- **`SECTORES`** *(Gobierno Nacional)*: ministerios, pliegos y unidades ejecutoras (disponible desde **2000**).
+- **`GOBIERNOS_REGIONALES`**: gobiernos regionales y sus unidades ejecutoras.
 
-### Ejemplos de configuración
+### 2. Elige el rango de años (`startYear` y `endYear`)
+- Por defecto consulta el año **`2026`**.
+- Puedes consultar un solo año (`startYear: 2025`, `endYear: 2025`) o varios años seguidos (`startYear: 2024`, `endYear: 2025`).
 
-**Municipalidades:**
+### 3. (Opcional) Separa gasto corriente de inversión (`activityProject`)
+- **`TODOS`** *(por defecto)*: incluye actividades y proyectos.
+- **`ACTIVIDAD`**: solo gasto corriente.
+- **`PROYECTO`**: solo proyectos de inversión.
+
+### 4. (Opcional) Filtra exactamente lo que necesitas
+Si dejas los filtros vacíos, se descargará todo el nivel elegido (puede tardar varios minutos). Puedes filtrar por código o por nombre (no importa si escribes con o sin tildes):
+
+- **Si elegiste `MUNICIPALIDADES`:**
+  - `departments`: ej. `["AMAZONAS"]` o `["JUNIN"]`
+  - `provinces` *(requiere `departments`)*: ej. `["0101"]` o `["CHACHAPOYAS"]`
+  - `municipalities` *(requiere `provinces`)*: acepta ubigeo/código o nombre parcial, ej. `["ASUNCION"]` o `["010102"]`
+- **Si elegiste `SECTORES` o `GOBIERNOS_REGIONALES`:**
+  - `sectors`: ej. `["01"]` o `["99"]`
+  - `pliegos` *(requiere `sectors`)*: ej. `["001"]` o `["440"]`
+  - `ejecutoras` *(requiere `pliegos`)*: acepta código o nombre parcial, ej. `["001-721"]` o `["SEDE CENTRAL"]`
+
+### 5. (Opcional) Desglose adicional (`breakdownBy`) y límite (`maxItems`)
+- `breakdownBy`: por defecto `NINGUNO` (resumen por entidad). Si quieres ver el detalle por **`MES`**, **`TRIMESTRE`**, **`FUENTE`**, **`GENERICA`**, **`FUNCION`** o **`CATEGORIA_PRESUPUESTAL`**, debes indicar también un filtro de entidad (`municipalities` / `ejecutoras`) o un límite `maxItems`.
+- `maxItems`: número máximo de registros a extraer (muy útil para hacer pruebas rápidas, por ejemplo `5`).
+
+### Ejemplos listos para usar
+
+**Municipalidades (solo proyectos de una municipalidad):**
 ```json
 {
   "route": "MUNICIPALIDADES",
   "startYear": 2025,
   "endYear": 2025,
+  "activityProject": "PROYECTO",
   "departments": ["AMAZONAS"],
-  "maxItems": 5
+  "provinces": ["0101"],
+  "municipalities": ["ASUNCION"]
 }
 ```
 
-**Sectores:**
+**Gobiernos Regionales (desglosado por Fuente de Financiamiento):**
 ```json
 {
-  "route": "SECTORES",
+  "route": "GOBIERNOS_REGIONALES",
   "startYear": 2025,
   "endYear": 2025,
-  "sectors": ["01"],
+  "sectors": ["99"],
+  "pliegos": ["440"],
+  "ejecutoras": ["001-721"],
+  "breakdownBy": "FUENTE",
   "maxItems": 5
 }
 ```
 
-## Esquema de salida (Dataset)
+### ¿Qué datos obtendrás?
 
-Cada registro publicado en el Dataset se normaliza por lote:
-- Columnas jerárquicas separadas en `*_Codigo` (`string`) y `*_Nombre` (`string`):
-  - `MUNICIPALIDADES`: `Departamento_Codigo`, `Departamento_Nombre`, `Provincia_Codigo`, `Provincia_Nombre`, `Municipalidad_Codigo`, `Municipalidad_Nombre`.
-  - `SECTORES` y `GOBIERNOS_REGIONALES`: `Sector_Codigo`, `Sector_Nombre`, `Pliego_Codigo`, `Pliego_Nombre`, `Ejecutora_Codigo`, `Ejecutora_Nombre`.
-- `Año` (`integer`), `Moneda` (`string`, `"PEN"` — Soles) y `Fecha_Actualizacion_Portal` (`string` o `null`, fecha de corte informada por el portal MEF).
-- Columna de desglose opcional (según `breakdownBy`): `Mes`, `Trimestre`, `Fuente de Financiamiento`, `Genérica`, `Función` o `Categoría Presupuestal`.
-- Montos y avance (`number` o `null` si está vacío, expresados en Soles / PEN como números puros sin comas ni símbolo de moneda para facilitar su uso en Excel/BI): `PIA`, `PIM`, `Certificación`, `Compromiso Anual`, `Atención de Compromiso Mensual`, `Devengado`, `Girado`, `Avance %`. Todos estos campos se muestran también en la vista `overview` del Dataset en Apify.
+Cada fila del Dataset incluye:
+- **Contexto:** `Año`, `Moneda` (`"PEN"` — Soles), `Fecha_Actualizacion_Portal` (fecha de corte publicada por el MEF) y códigos/nombres separados (`*_Codigo`, `*_Nombre`).
+- **Desglose opcional (si usaste `breakdownBy`):** `Mes`, `Trimestre`, `Fuente de Financiamiento`, `Genérica`, `Función` o `Categoría Presupuestal`.
+- **Montos y avance** *(expresados en Soles / PEN como números puros sin comas ni símbolo `S/` para que puedas sumarlos o graficarlos directamente en Excel o Power BI)*:
+  - **PIA (Presupuesto Institucional de Apertura):** presupuesto inicial aprobado para el año fiscal.
+  - **PIM (Presupuesto Institucional Modificado):** presupuesto actualizado tras incorporaciones o modificaciones durante el año.
+  - **Certificación:** reserva de crédito presupuestario previa a comprometer un gasto.
+  - **Compromiso Anual:** acuerdo de realización de gasto aprobado con cargo al presupuesto anual.
+  - **Atención de Compromiso Mensual:** monto del compromiso programado/atendido para el mes.
+  - **Devengado:** obligación de pago reconocida una vez acreditada la entrega del bien o prestación del servicio.
+  - **Girado:** autorización de pago emitida para cancelar el gasto devengado.
+  - **Avance %:** porcentaje de ejecución presupuestal (`Devengado / PIM * 100`).
 
-### Glosario presupuestal oficial (MEF)
+Todos estos campos se muestran también en la vista `overview` del Dataset en Apify.
 
-- **PIA (Presupuesto Institucional de Apertura):** presupuesto inicial aprobado para el año fiscal.
-- **PIM (Presupuesto Institucional Modificado):** presupuesto actualizado tras incorporaciones o modificaciones durante el año.
-- **Certificación:** reserva de crédito presupuestario previa a comprometer un gasto.
-- **Compromiso Anual:** acuerdo de realización de gasto aprobado con cargo al presupuesto anual.
-- **Atención de Compromiso Mensual:** monto del compromiso programado/atendido para el mes.
-- **Devengado:** obligación de pago reconocida una vez acreditada la entrega del bien o prestación del servicio.
-- **Girado:** autorización de pago emitida para cancelar el gasto devengado.
-- **Avance %:** porcentaje de ejecución presupuestal (`Devengado / PIM * 100`).
+---
 
-## Pruebas y ejecución local
+## Parte 2: Documentación técnica (desarrolladores)
 
-### Instalar dependencias de desarrollo (Windows / Python 3.13)
+Actor de Apify en **Python 3.13** y **Selenium headless** (`apify/actor-python-selenium:3.13`).
+
+### Arquitectura y estructura
+
+- `.actor/actor.json`: configuración del Actor Apify y enlace a los esquemas.
+- `.actor/input_schema.json`: definición del formulario de entrada.
+- `.actor/dataset_schema.json`: esquema y vista `overview` del Dataset de salida.
+- `.actor/output_schema.json`: definición de la salida estructurada del Actor en Apify.
+- `src/input_config.py`: validación de parámetros, rangos de años y dependencias jerárquicas.
+- `src/routes.py`: definición declarativa de URL, selectores, rutas (`MUNICIPALIDADES`, `SECTORES`, `GOBIERNOS_REGIONALES`) y dimensiones de desglose (`breakdownBy`).
+- `src/browser.py`: configuración de Chrome headless y `page_load_timeout` para Selenium.
+- `src/mef_scraper.py`: navegación por niveles, selección por texto (`E:`, `M:`, `R:`), validación dinámica de años, reinicio entre años, reintentos acotados y extracción por lotes.
+- `src/cleaner.py`: normalización por lote (separación de códigos/nombres y conversión numérica sin dependencias externas).
+- `src/main.py`: orquestación asíncrona, streaming incremental al Dataset (`push_data`), throttling de `set_status_message()` y cierre seguro del navegador.
+- `tests/`: suite de pruebas unitarias offline con `pytest`.
+- `Dockerfile`, `requirements.txt`, `requirements-dev.txt`: entorno reproducible.
+
+### Pruebas y ejecución local (Windows / PowerShell)
+
+**Instalar dependencias de desarrollo:**
 ```powershell
 py -3.13 -m pip install --target .\.venv_pkgs -r requirements-dev.txt
 $env:PYTHONPATH = ".\.venv_pkgs;."
 ```
 
-### Ejecutar pruebas unitarias
+**Ejecutar pruebas unitarias:**
 ```powershell
 $env:PYTHONPATH = ".\.venv_pkgs;."
 py -3.13 -m pytest -q
 ```
 
-### Ejecutar el Actor en local
+**Ejecutar el Actor en local:**
 ```powershell
 $env:PYTHONPATH = ".\.venv_pkgs;."
 $env:APIFY_LOCAL_STORAGE_DIR = ".\storage"
 py -3.13 -m src
 ```
 
-### Construir y ejecutar con Docker
+**Construir y ejecutar con Docker (100% local, sin costo en Apify):**
 ```powershell
 docker build -t mef-actor:dev .
-docker run --rm -e APIFY_LOCAL_STORAGE_DIR=/tmp/storage mef-actor:dev
+docker run --rm -v "${PWD}\storage:/tmp/storage" -e APIFY_LOCAL_STORAGE_DIR=/tmp/storage mef-actor:dev
 ```
+
+---
 
 ## Origen y créditos
 
