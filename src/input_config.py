@@ -5,14 +5,21 @@ from typing import Any
 
 VALID_ROUTES: tuple[str, ...] = ("MUNICIPALIDADES", "SECTORES")
 DEFAULT_ROUTE: str = "MUNICIPALIDADES"
-DEFAULT_YEAR: int = 2025
+DEFAULT_YEAR: int = 2026
 MIN_YEAR: int = 2000
+MIN_LOCAL_GOV_YEAR: int = 2007
 MAX_YEAR: int = 2100
 
-# Mapeo por ruta: (campos no permitidos en la ruta, filtro padre, filtro hijo dependiente).
-_ROUTE_RULES: dict[str, tuple[tuple[str, ...], tuple[str, str]]] = {
-    "MUNICIPALIDADES": (("sectors", "pliegos"), ("departments", "provinces")),
-    "SECTORES": (("departments", "provinces"), ("sectors", "pliegos")),
+# Mapeo por ruta: (campos no permitidos en la ruta, cadena jerárquica padre -> hijo).
+_ROUTE_RULES: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
+    "MUNICIPALIDADES": (
+        ("sectors", "pliegos", "ejecutoras"),
+        ("departments", "provinces", "municipalities"),
+    ),
+    "SECTORES": (
+        ("departments", "provinces", "municipalities"),
+        ("sectors", "pliegos", "ejecutoras"),
+    ),
 }
 
 
@@ -25,8 +32,10 @@ class ActorConfig:
     end_year: int
     departments: tuple[str, ...] = ()
     provinces: tuple[str, ...] = ()
+    municipalities: tuple[str, ...] = ()
     sectors: tuple[str, ...] = ()
     pliegos: tuple[str, ...] = ()
+    ejecutoras: tuple[str, ...] = ()
     max_items: int | None = None
 
     @property
@@ -118,7 +127,7 @@ def _validate_route_dependencies(
     route: str,
     filters_by_name: dict[str, tuple[str, ...]],
 ) -> None:
-    disallowed_fields, (parent_field, child_field) = _ROUTE_RULES[route]
+    disallowed_fields, hierarchy = _ROUTE_RULES[route]
 
     active_disallowed = [
         name for name in disallowed_fields if filters_by_name[name]
@@ -129,10 +138,11 @@ def _validate_route_dependencies(
             f"Los filtros {joined} no aplican para la ruta '{route}'."
         )
 
-    if filters_by_name[child_field] and not filters_by_name[parent_field]:
-        raise ValueError(
-            f"Para filtrar por '{child_field}' debes indicar al menos un valor en '{parent_field}'."
-        )
+    for parent_field, child_field in zip(hierarchy, hierarchy[1:]):
+        if filters_by_name[child_field] and not filters_by_name[parent_field]:
+            raise ValueError(
+                f"Para filtrar por '{child_field}' debes indicar al menos un valor en '{parent_field}'."
+            )
 
 
 def validate_input(raw_input: Any) -> ActorConfig:
@@ -148,9 +158,22 @@ def validate_input(raw_input: Any) -> ActorConfig:
     route = _validate_route(raw_route)
     start_year, end_year = _validate_year_range(payload)
 
+    if route == "MUNICIPALIDADES" and start_year < MIN_LOCAL_GOV_YEAR:
+        raise ValueError(
+            f"La ruta 'MUNICIPALIDADES' está disponible en el portal MEF desde {MIN_LOCAL_GOV_YEAR} "
+            f"(se recibió startYear={start_year})."
+        )
+
     filters_by_name = {
         field: _validate_filter_list(payload.get(field), field)
-        for field in ("departments", "provinces", "sectors", "pliegos")
+        for field in (
+            "departments",
+            "provinces",
+            "municipalities",
+            "sectors",
+            "pliegos",
+            "ejecutoras",
+        )
     }
     _validate_route_dependencies(route, filters_by_name)
 
@@ -162,7 +185,9 @@ def validate_input(raw_input: Any) -> ActorConfig:
         end_year=end_year,
         departments=filters_by_name["departments"],
         provinces=filters_by_name["provinces"],
+        municipalities=filters_by_name["municipalities"],
         sectors=filters_by_name["sectors"],
         pliegos=filters_by_name["pliegos"],
+        ejecutoras=filters_by_name["ejecutoras"],
         max_items=max_items,
     )

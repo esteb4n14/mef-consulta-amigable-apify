@@ -149,3 +149,61 @@ def test_validate_input_rechaza_filtros_con_formato_invalido(
 def test_validate_input_rechaza_max_items_invalido(max_items: object) -> None:
     with pytest.raises(ValueError, match="maxItems"):
         validate_input({"route": "MUNICIPALIDADES", "maxItems": max_items})
+
+
+def test_validate_input_default_2026_y_minimo_2007_municipalidades() -> None:
+    default_cfg = validate_input({})
+    assert default_cfg.start_year == 2026
+    assert default_cfg.end_year == 2026
+
+    sectores_2006 = validate_input({"route": "SECTORES", "startYear": 2006})
+    assert sectores_2006.start_year == 2006
+
+    with pytest.raises(ValueError, match="2007"):
+        validate_input({"route": "MUNICIPALIDADES", "startYear": 2006})
+
+
+def test_validate_input_municipalities_y_ejecutoras_respetan_jerarquia() -> None:
+    muni_cfg = validate_input(
+        {
+            "route": "MUNICIPALIDADES",
+            "departments": ["AMAZONAS"],
+            "provinces": ["0101"],
+            "municipalities": ["asuncion"],
+        }
+    )
+    assert muni_cfg.municipalities == ("ASUNCION",)
+
+    ej_cfg = validate_input(
+        {
+            "route": "SECTORES",
+            "sectors": ["01"],
+            "pliegos": ["001"],
+            "ejecutoras": ["003-3"],
+        }
+    )
+    assert ej_cfg.ejecutoras == ("003-3",)
+
+    with pytest.raises(ValueError, match="provinces"):
+        validate_input(
+            {
+                "route": "MUNICIPALIDADES",
+                "departments": ["AMAZONAS"],
+                "municipalities": ["ASUNCION"],
+            }
+        )
+
+    with pytest.raises(ValueError, match="pliegos"):
+        validate_input(
+            {
+                "route": "SECTORES",
+                "sectors": ["01"],
+                "ejecutoras": ["003-3"],
+            }
+        )
+
+    with pytest.raises(ValueError, match="MUNICIPALIDADES"):
+        validate_input({"route": "MUNICIPALIDADES", "ejecutoras": ["003-3"]})
+
+    with pytest.raises(ValueError, match="SECTORES"):
+        validate_input({"route": "SECTORES", "municipalities": ["ONDORES"]})

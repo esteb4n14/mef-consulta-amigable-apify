@@ -7,6 +7,7 @@ Actor de Apify en Python 3.13 y Selenium headless para extraer, normalizar y pub
 - `.actor/actor.json`: configuración del Actor Apify y enlace al esquema de entrada y salida.
 - `.actor/input_schema.json`: definición del formulario de entrada.
 - `.actor/dataset_schema.json`: esquema y vista de tabla del Dataset de salida.
+- `.actor/output_schema.json`: definición de la salida estructurada del Actor en Apify.
 - `src/input_config.py`: validación de parámetros y dependencias jerárquicas entre filtros.
 - `src/routes.py`: definición declarativa de URL, selectores y niveles para `MUNICIPALIDADES` y `SECTORES`.
 - `src/browser.py`: configuración de Chrome headless para Selenium.
@@ -20,8 +21,8 @@ Actor de Apify en Python 3.13 y Selenium headless para extraer, normalizar y pub
 
 - `route` *(obligatorio)*: `"MUNICIPALIDADES"` o `"SECTORES"`.
 - `startYear`, `endYear` *(obligatorios)*: rango inclusivo de años fiscales (`startYear <= endYear`). La disponibilidad real se valida dinámicamente contra el selector de años del portal MEF.
-- `departments`, `provinces` *(opcionales, solo `MUNICIPALIDADES`)*: filtros jerárquicos por código, nombre o texto completo; `provinces` requiere al menos un departamento en `departments`.
-- `sectors`, `pliegos` *(opcionales, solo `SECTORES`)*: filtros jerárquicos; `pliegos` requiere al menos un sector en `sectors`.
+- `departments`, `provinces`, `municipalities` *(opcionales, solo `MUNICIPALIDADES`)*: filtros jerárquicos por código, nombre o texto completo; `provinces` requiere `departments`, y `municipalities` (soporta ubigeo/código o nombre parcial) requiere `provinces`.
+- `sectors`, `pliegos`, `ejecutoras` *(opcionales, solo `SECTORES`)*: filtros jerárquicos; `pliegos` requiere `sectors`, y `ejecutoras` (soporta código o nombre parcial) requiere `pliegos`.
 - `maxItems` *(opcional)*: límite máximo de registros a extraer (`>= 1`).
 
 ### Ejemplos de configuración

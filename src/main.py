@@ -2,6 +2,7 @@
 
 import asyncio
 from collections.abc import Callable
+import time
 from typing import Any
 
 from apify import Actor
@@ -24,8 +25,10 @@ def format_config_summary(config: ActorConfig) -> str:
     for label, values in (
         ("Departamentos", config.departments),
         ("Provincias", config.provinces),
+        ("Municipalidades", config.municipalities),
         ("Sectores", config.sectors),
         ("Pliegos", config.pliegos),
+        ("Ejecutoras", config.ejecutoras),
     ):
         if values:
             active_filters.append(f"{label}: {', '.join(values)}")
@@ -46,14 +49,19 @@ def format_config_summary(config: ActorConfig) -> str:
     )
 
 
+STATUS_UPDATE_INTERVAL_SECONDS: float = 5.0
+
+
 async def run_with_actor(
     actor: Any,
     driver_factory: Callable[[], Any] | None = None,
+    route_extractor: Callable[..., list[Record]] | None = None,
     municipal_extractor: Callable[..., list[Record]] | None = None,
+    status_interval_seconds: float = STATUS_UPDATE_INTERVAL_SECONDS,
 ) -> int | None:
     """Valida entrada, extrae por lotes, publica en Dataset y cierra recursos."""
     resolved_driver_factory = driver_factory or create_chrome_driver
-    resolved_extractor = municipal_extractor or extract_route
+    resolved_extractor = route_extractor or municipal_extractor or extract_route
 
     actor.log.info("Iniciando Actor MEF Consulta Amigable...")
     raw_input = await actor.get_input()
@@ -72,20 +80,25 @@ async def run_with_actor(
 
     loop = asyncio.get_running_loop()
     published_count = 0
+    last_status_at: float | None = None
 
     def push_batch(batch: list[Record]) -> None:
-        nonlocal published_count
+        nonlocal published_count, last_status_at
         if not batch:
             return
         cleaned_batch = clean_batch(batch, config.route)
         asyncio.run_coroutine_threadsafe(actor.push_data(cleaned_batch), loop).result()
         published_count += len(cleaned_batch)
-        asyncio.run_coroutine_threadsafe(
-            actor.set_status_message(
-                f"Extrayendo {config.route}... {published_count} registros publicados."
-            ),
-            loop,
-        ).result()
+
+        now = time.monotonic()
+        if last_status_at is None or (now - last_status_at) >= status_interval_seconds:
+            last_status_at = now
+            asyncio.run_coroutine_threadsafe(
+                actor.set_status_message(
+                    f"Extrayendo {config.route}... {published_count} registros publicados."
+                ),
+                loop,
+            ).result()
 
     driver = None
     try:
@@ -113,7 +126,12 @@ async def run_with_actor(
         return None
     finally:
         if driver is not None:
-            driver.quit()
+            try:
+                driver.quit()
+            except Exception as quit_exc:
+                actor.log.warning(
+                    f"No se pudo cerrar el navegador limpiamente: {type(quit_exc).__name__}: {quit_exc}"
+                )
 
     if published_count == 0:
         empty_message = (

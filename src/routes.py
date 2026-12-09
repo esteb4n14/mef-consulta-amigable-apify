@@ -17,6 +17,7 @@ class RouteLevel:
     name: str
     button_id: str
     next_level: str | None = None
+    row_match: tuple[str, ...] | None = None
     list_xpath: str | None = None
     name_xpath: str | None = None
     field_name: str | None = None
@@ -33,6 +34,7 @@ MUNICIPALIDADES_LEVELS: dict[str, RouteLevel] = {
     "level_2": RouteLevel(
         name="level_2",
         button_id="ctl00_CPH1_RptData_ctl02_TD0",
+        row_match=("M:", "GOBIERNOS LOCALES"),
         next_level="level_3",
     ),
     "level_3": RouteLevel(
@@ -43,6 +45,7 @@ MUNICIPALIDADES_LEVELS: dict[str, RouteLevel] = {
     "level_4": RouteLevel(
         name="level_4",
         button_id="ctl00_CPH1_RptData_ctl01_TD0",
+        row_match=("M:", "MUNICIPALIDADES"),
         next_level="level_5",
     ),
     "level_5": RouteLevel(
@@ -66,6 +69,7 @@ MUNICIPALIDADES_LEVELS: dict[str, RouteLevel] = {
     "level_7": RouteLevel(
         name="level_7",
         button_id="ctl00_CPH1_BtnMunicipalidad",
+        filter_key="municipalities",
         table_id="ctl00_CPH1_Mt0",
         next_level=None,
     ),
@@ -80,6 +84,7 @@ SECTORES_LEVELS: dict[str, RouteLevel] = {
     "level_2": RouteLevel(
         name="level_2",
         button_id="ctl00_CPH1_RptData_ctl01_TD0",
+        row_match=("E:", "GOBIERNO NACIONAL"),
         next_level="level_3",
     ),
     "level_3": RouteLevel(
@@ -103,6 +108,7 @@ SECTORES_LEVELS: dict[str, RouteLevel] = {
     "level_5": RouteLevel(
         name="level_5",
         button_id="ctl00_CPH1_BtnEjecutora",
+        filter_key="ejecutoras",
         table_id="ctl00_CPH1_Mt0",
         next_level=None,
     ),

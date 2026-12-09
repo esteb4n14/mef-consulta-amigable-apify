@@ -602,3 +602,296 @@ def test_extract_route_rechaza_anio_no_disponible_en_portal(monkeypatch: Any) ->
 
     with pytest.raises(ValueError, match="Años disponibles: 2024, 2025"):
         extract_route(object(), config)
+
+
+def test_select_matching_row_ignora_orden_posicional(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    clicked: list[str] = []
+    monkeypatch.setattr(
+        mef_scraper,
+        "click_on_element",
+        lambda d, elem_id, timeout=15, max_retries=3: clicked.append(elem_id),
+    )
+
+    class _ReorderedDriver:
+        def find_elements(self, by: str, value: str) -> list[_FakeElement]:
+            return [
+                _FakeElement(
+                    text="R: GOBIERNOS REGIONALES",
+                    attrs={"id": "tr0"},
+                    children={
+                        ("xpath", ".//td[contains(@id, '_TD0')]"): [
+                            _FakeElement(attrs={"id": "ctl00_CPH1_RptData_ctl01_TD0"})
+                        ]
+                    },
+                ),
+                _FakeElement(
+                    text="M: GOBIERNOS LOCALES",
+                    attrs={"id": "tr1"},
+                    children={
+                        ("xpath", ".//td[contains(@id, '_TD0')]"): [
+                            _FakeElement(attrs={"id": "ctl00_CPH1_RptData_ctl03_TD0"})
+                        ]
+                    },
+                ),
+            ]
+
+    mef_scraper._select_matching_row(
+        _ReorderedDriver(),
+        ("M:", "GOBIERNOS LOCALES"),
+        fallback_button_id="ctl00_CPH1_RptData_ctl02_TD0",
+    )
+    assert clicked == ["ctl00_CPH1_RptData_ctl03_TD0"]
+
+
+def test_select_matching_row_falla_si_no_existe_opcion() -> None:
+    class _WrongRowsDriver:
+        def find_elements(self, by: str, value: str) -> list[_FakeElement]:
+            return [_FakeElement(text="E: GOBIERNO NACIONAL", attrs={"id": "tr0"})]
+
+    with pytest.raises(RuntimeError, match="No se encontró la opción esperada"):
+        mef_scraper._select_matching_row(
+            _WrongRowsDriver(),
+            ("M:", "GOBIERNOS LOCALES"),
+            fallback_button_id="ctl00_CPH1_RptData_ctl02_TD0",
+        )
+
+
+def test_extract_route_multi_anio_reinicia_portal_entre_anios(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from src.mef_scraper import extract_route
+
+    driver = _FakePortalDriver()
+    driver._rows[(2024, "01: AMAZONAS", "0101: CHACHAPOYAS")] = [
+        [
+            "010101-300001: MUNICIPALIDAD PROVINCIAL DE CHACHAPOYAS",
+            "10",
+            "20",
+            "15",
+            "14",
+            "13",
+            "12",
+            "11",
+            "55.0",
+        ]
+    ]
+
+    monkeypatch.setattr(mef_scraper, "switch_to_frame", lambda d, f, timeout=15: None)
+    monkeypatch.setattr(
+        mef_scraper,
+        "click_on_element",
+        lambda d, elem_id, timeout=15, max_retries=3: d.click_id(elem_id),
+    )
+    monkeypatch.setattr(
+        mef_scraper,
+        "get_available_years",
+        lambda d, elem_id, timeout=15: [2024, 2025],
+    )
+    monkeypatch.setattr(
+        mef_scraper,
+        "select_dropdown_option",
+        lambda d, elem_id, opt, timeout=15, max_retries=3: d.select_year(opt),
+    )
+
+    config = ActorConfig(
+        route="MUNICIPALIDADES",
+        start_year=2024,
+        end_year=2025,
+        departments=("01",),
+        provinces=("0101",),
+    )
+    records = extract_route(driver, config)
+
+    assert len(driver.visited_urls) == 2
+    assert [r["Año"] for r in records] == [2024, 2025, 2025]
+
+
+def test_read_list_item_reintenta_stale_tras_back() -> None:
+    calls = {"count": 0}
+
+    class _FlakyListDriver:
+        def find_elements(self, by: str, value: str) -> list[_FakeElement]:
+            calls["count"] += 1
+            if calls["count"] < 2:
+                raise StaleElementReferenceException("stale after back")
+            return [
+                _FakeElement(
+                    attrs={"id": "tr0"},
+                    children={("xpath", "./td[2]"): [_FakeElement("01: AMAZONAS")]},
+                )
+            ]
+
+    row_id, name = mef_scraper._read_list_item(
+        _FlakyListDriver(),
+        "//tr[starts-with(@id, 'tr')]",
+        "./td[2]",
+        0,
+        max_retries=3,
+    )
+    assert calls["count"] == 2
+    assert row_id == "tr0"
+    assert name == "01: AMAZONAS"
+
+
+def test_wait_for_table_y_get_final_headers_validan_bordes(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    class _TimeoutWait:
+        def __init__(self, driver: Any, timeout: int) -> None:
+            pass
+
+        def until(self, condition: Any) -> Any:
+            raise TimeoutException("table timeout")
+
+    monkeypatch.setattr(mef_scraper, "WebDriverWait", _TimeoutWait)
+    with pytest.raises(RuntimeError, match="Tiempo agotado esperando la tabla"):
+        mef_scraper.wait_for_table(object(), "ctl00_CPH1_Mt0")
+
+
+def test_get_final_headers_rechaza_colspan_inconsistente() -> None:
+    class _BadHeaderDriver:
+        def find_element(self, by: str, value: str) -> _FakeElement:
+            return _FakeElement(
+                children={
+                    ("xpath", ".//tr[1]/td | .//tr[1]/th"): [
+                        _FakeElement("Ejecución", attrs={"colspan": "4"})
+                    ],
+                    ("xpath", ".//tr[2]/td | .//tr[2]/th"): [_FakeElement("Devengado")],
+                }
+            )
+
+    with pytest.raises(RuntimeError, match="Encabezados inconsistentes"):
+        get_final_headers(_BadHeaderDriver(), "ctl00_CPH1_Mt0")
+
+
+def test_get_available_years_maneja_timeout_y_lista_vacia(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    class _TimeoutWait:
+        def __init__(self, driver: Any, timeout: int) -> None:
+            pass
+
+        def until(self, condition: Any) -> Any:
+            raise TimeoutException("dropdown timeout")
+
+    monkeypatch.setattr(mef_scraper, "WebDriverWait", _TimeoutWait)
+    with pytest.raises(RuntimeError, match="selector de años"):
+        mef_scraper.get_available_years(object(), "ctl00_CPH1_DrpYear")
+
+    class _OkWait:
+        def __init__(self, driver: Any, timeout: int) -> None:
+            pass
+
+        def until(self, condition: Any) -> Any:
+            return object()
+
+    class _EmptySelect:
+        def __init__(self, element: Any) -> None:
+            self.options = [_FakeElement(text="Todos", attrs={"value": "ALL"})]
+
+    monkeypatch.setattr(mef_scraper, "WebDriverWait", _OkWait)
+    monkeypatch.setattr(mef_scraper, "Select", _EmptySelect)
+    with pytest.raises(RuntimeError, match="No se encontraron años disponibles"):
+        mef_scraper.get_available_years(object(), "ctl00_CPH1_DrpYear")
+
+
+def test_create_chrome_driver_configura_page_load_timeout(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import src.browser as browser
+
+    captured: dict[str, Any] = {}
+
+    class _FakeChrome:
+        def __init__(self, service: Any = None, options: Any = None) -> None:
+            captured["options"] = options
+
+        def set_page_load_timeout(self, timeout: int) -> None:
+            captured["timeout"] = timeout
+
+    monkeypatch.setattr(browser.webdriver, "Chrome", _FakeChrome)
+    browser.create_chrome_driver(headless=True, page_load_timeout=45)
+    assert captured["timeout"] == 45
+
+
+def test_matches_filter_ignora_tildes_y_diacriticos() -> None:
+    assert matches_filter("12: JUNÍN", ("JUNIN",)) is True
+    assert matches_filter("12: JUNIN", ("JUNÍN",)) is True
+    assert matches_filter("10: EDUCACIÓN", ("educacion",)) is True
+    assert matches_filter("03: APURÍMAC", ("APURIMAC",)) is True
+    assert matches_filter("12: JUNÍN", ("LIMA",)) is False
+
+
+def test_matches_entity_filter_por_ubigeo_codigo_y_parcial_sin_tildes() -> None:
+    from src.mef_scraper import matches_entity_filter
+
+    muni = "190105-301501: MUNICIPALIDAD DISTRITAL DE ONDORES"
+    muni_tilde = "010102-300002: MUNICIPALIDAD DISTRITAL DE ASUNCIÓN"
+
+    assert matches_entity_filter(muni, ("ONDORES",)) is True
+    assert matches_entity_filter(muni, ("190105",)) is True
+    assert matches_entity_filter(muni, ("190105-301501",)) is True
+    assert matches_entity_filter(muni_tilde, ("ASUNCION",)) is True
+    assert matches_entity_filter(muni, ("19010",)) is False
+    assert matches_entity_filter(muni, ("CHACHAPOYAS",)) is False
+
+
+def test_extract_route_filtra_municipalities_y_ejecutoras_en_memoria(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from src.mef_scraper import extract_route
+
+    monkeypatch.setattr(mef_scraper, "switch_to_frame", lambda d, f, timeout=15: None)
+    monkeypatch.setattr(
+        mef_scraper,
+        "click_on_element",
+        lambda d, elem_id, timeout=15, max_retries=3: d.click_id(elem_id),
+    )
+    monkeypatch.setattr(
+        mef_scraper,
+        "get_available_years",
+        lambda d, elem_id, timeout=15: [2025, 2026],
+    )
+    monkeypatch.setattr(
+        mef_scraper,
+        "select_dropdown_option",
+        lambda d, elem_id, opt, timeout=15, max_retries=3: d.select_year(opt),
+    )
+
+    muni_driver = _FakePortalDriver()
+    muni_cfg = ActorConfig(
+        route="MUNICIPALIDADES",
+        start_year=2025,
+        end_year=2025,
+        departments=("01",),
+        provinces=("0101",),
+        municipalities=("ASUNCION",),
+    )
+    muni_records = extract_route(muni_driver, muni_cfg)
+    assert len(muni_records) == 1
+    assert "ASUNCION" in str(muni_records[0]["Municipalidad"])
+
+    sec_driver = _FakeSectoresDriver()
+    sec_cfg = ActorConfig(
+        route="SECTORES",
+        start_year=2025,
+        end_year=2025,
+        sectors=("01",),
+        pliegos=("001",),
+        ejecutoras=("003-3",),
+    )
+    sec_records = extract_route(sec_driver, sec_cfg)
+    assert len(sec_records) == 1
+    assert sec_records[0]["Unidad Ejecutora"] == "003-3: SECRETARIA GENERAL - PCM"
+
+    sec_empty_cfg = ActorConfig(
+        route="SECTORES",
+        start_year=2025,
+        end_year=2025,
+        sectors=("01",),
+        pliegos=("001",),
+        ejecutoras=("INEXISTENTE",),
+    )
+    assert extract_route(_FakeSectoresDriver(), sec_empty_cfg) == []

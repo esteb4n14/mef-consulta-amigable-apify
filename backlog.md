@@ -137,7 +137,7 @@
 - `tests/test_cleaner.py` y `tests/test_main.py` validan el caso real `Unidad Ejecutora`.
 
 #### MEF-11 — Robustecer navegación Selenium, multi-año y selección de Nivel de Gobierno
-**Estado:** PROPUESTA  
+**Estado:** HECHA  
 **Objetivo:** eliminar fragilidades de navegación detectadas en el código y en el manual MEF (orden variable de niveles de gobierno, extracciones multi-año, esperas de tabla y timeouts).
 
 **Criterios de aceptación propuestos:**
@@ -147,7 +147,7 @@
 - `get_final_headers()` y `get_available_years()` manejan errores y bordes defensivamente, y `src/browser.py` configura `page_load_timeout`.
 
 #### MEF-12 — Mejorar filtros sin tildes, resiliencia del Actor y consistencia de entrada
-**Estado:** PROPUESTA  
+**Estado:** HECHA  
 **Objetivo:** evitar búsquedas vacías por acentos, reducir overhead de llamadas de estado en Apify y alinear validaciones con las reglas del portal.
 
 **Criterios de aceptación propuestos:**
@@ -158,7 +158,7 @@
 ### Fase 6 — Ampliación según Manual Consulta Amigable MEF
 
 #### MEF-13 — Filtro de entidad final (`municipalities` y `ejecutoras`)
-**Estado:** PROPUESTA  
+**Estado:** HECHA  
 **Objetivo:** permitir filtrar directamente por municipalidad o unidad ejecutora sin descargar toda la provincia o el pliego.
 
 **Criterios de aceptación propuestos:**

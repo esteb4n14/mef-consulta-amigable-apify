@@ -3,6 +3,7 @@
 from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
+import unicodedata
 
 from selenium.common.exceptions import (
     NoSuchElementException,
@@ -31,19 +32,51 @@ class _ExtractionState:
     collect_records: bool = True
 
 
+def _normalize_text(text: str) -> str:
+    """Normaliza mayúsculas, espacios y elimina tildes/diacríticos."""
+    decomposed = unicodedata.normalize("NFKD", text.strip().upper())
+    return "".join(ch for ch in decomposed if not unicodedata.combining(ch))
+
+
 def matches_filter(item_text: str, filters: tuple[str, ...]) -> bool:
-    """Evalúa coincidencia case-insensitive por texto completo, código o nombre."""
+    """Evalúa coincidencia case-insensitive y sin tildes por texto, código o nombre."""
     if not filters:
         return True
 
-    full_text = item_text.strip().upper()
+    full_text = _normalize_text(item_text)
     candidates = {full_text}
     if ":" in full_text:
         code, _, label = full_text.partition(":")
         candidates.add(code.strip())
         candidates.add(label.strip())
 
-    return any(filt.strip().upper() in candidates for filt in filters)
+    return any(_normalize_text(filt) in candidates for filt in filters)
+
+
+def matches_entity_filter(entity_text: str, filters: tuple[str, ...]) -> bool:
+    """Evalúa coincidencia para entidad final por código/ubigeo o texto parcial sin tildes."""
+    if not filters:
+        return True
+
+    full_text = _normalize_text(entity_text)
+    if ":" in full_text:
+        code, _, label = full_text.partition(":")
+        code = code.strip()
+        label = label.strip()
+    else:
+        code = ""
+        label = full_text
+
+    for filt in filters:
+        token = _normalize_text(filt)
+        if not token:
+            continue
+        if token.replace("-", "").isdigit():
+            if token == code or code.startswith(f"{token}-"):
+                return True
+        elif token in label or token in full_text:
+            return True
+    return False
 
 
 def switch_to_frame(
@@ -107,15 +140,26 @@ def get_available_years(
     timeout: int = DEFAULT_TIMEOUT_SECONDS,
 ) -> list[int]:
     """Obtiene los años numéricos disponibles en el selector del portal."""
-    select_element = WebDriverWait(driver, timeout).until(
-        EC.presence_of_element_located((By.ID, element_id))
-    )
+    try:
+        select_element = WebDriverWait(driver, timeout).until(
+            EC.presence_of_element_located((By.ID, element_id))
+        )
+    except TimeoutException as exc:
+        raise RuntimeError(
+            f"Tiempo agotado esperando el selector de años '{element_id}'."
+        ) from exc
+
     select = Select(select_element)
     years: list[int] = []
     for option in select.options:
         text = (option.get_attribute("value") or option.text or "").strip()
         if text.isdigit():
             years.append(int(text))
+
+    if not years:
+        raise RuntimeError(
+            f"No se encontraron años disponibles en el selector '{element_id}'."
+        )
     return sorted(years)
 
 
@@ -145,11 +189,36 @@ def select_dropdown_option(
             ) from exc
 
 
-def get_final_headers(driver: Any, table_id: str) -> list[str]:
+def wait_for_table(
+    driver: Any,
+    table_id: str,
+    timeout: int = DEFAULT_TIMEOUT_SECONDS,
+) -> Any:
+    """Espera explícitamente a que la tabla de datos esté presente en el DOM."""
+    try:
+        return WebDriverWait(driver, timeout).until(
+            EC.presence_of_element_located((By.ID, table_id))
+        )
+    except TimeoutException as exc:
+        raise RuntimeError(
+            f"Tiempo agotado esperando la tabla '{table_id}' del portal MEF."
+        ) from exc
+
+
+def get_final_headers(
+    driver: Any,
+    table_id: str,
+    timeout: int = DEFAULT_TIMEOUT_SECONDS,
+) -> list[str]:
     """Extrae encabezados manteniendo el orden y resolviendo agrupaciones colspan."""
-    tabla = driver.find_element(By.ID, table_id)
+    tabla = wait_for_table(driver, table_id, timeout=timeout)
     fila_superior = tabla.find_elements(By.XPATH, ".//tr[1]/td | .//tr[1]/th")
     fila_inferior = tabla.find_elements(By.XPATH, ".//tr[2]/td | .//tr[2]/th")
+
+    if not fila_superior:
+        raise RuntimeError(
+            f"La tabla '{table_id}' no contiene fila de encabezados."
+        )
 
     encabezados: list[str] = []
     idx_inferior = 0
@@ -160,7 +229,13 @@ def get_final_headers(driver: Any, table_id: str) -> list[str]:
 
         colspan = celda.get_attribute("colspan")
         if colspan:
-            for _ in range(int(colspan)):
+            span = int(colspan)
+            if idx_inferior + span > len(fila_inferior):
+                raise RuntimeError(
+                    f"Encabezados inconsistentes en '{table_id}': colspan={span} "
+                    f"excede las {len(fila_inferior)} subcolumnas disponibles."
+                )
+            for _ in range(span):
                 encabezados.append(fila_inferior[idx_inferior].text.strip())
                 idx_inferior += 1
         else:
@@ -216,6 +291,71 @@ def _limit_reached(config: ActorConfig, state: _ExtractionState) -> bool:
     return config.max_items is not None and state.total_count >= config.max_items
 
 
+def _read_row_text(row: Any) -> str:
+    text = (row.text or "").strip()
+    if text:
+        return text.upper()
+    cells = row.find_elements(By.XPATH, "./td")
+    return " ".join((cell.text or "").strip() for cell in cells).strip().upper()
+
+
+def _select_matching_row(
+    driver: Any,
+    row_match: tuple[str, ...],
+    fallback_button_id: str | None = None,
+    timeout: int = DEFAULT_TIMEOUT_SECONDS,
+) -> None:
+    """Selecciona una fila de nivel por coincidencia de texto, evitando índices posicionales."""
+    rows = driver.find_elements(By.XPATH, "//tr[starts-with(@id, 'tr')]")
+    if not rows:
+        if fallback_button_id:
+            click_on_element(driver, fallback_button_id, timeout=timeout)
+            return
+        raise RuntimeError(
+            f"No se encontraron filas para seleccionar {row_match} en el portal MEF."
+        )
+
+    expected_tokens = tuple(token.strip().upper() for token in row_match if token.strip())
+    for row in rows:
+        row_text = _read_row_text(row)
+        if any(token in row_text for token in expected_tokens):
+            td_matches = row.find_elements(By.XPATH, ".//td[contains(@id, '_TD0')]")
+            target_id = (
+                (td_matches[0].get_attribute("id") if td_matches else None)
+                or row.get_attribute("id")
+            )
+            if target_id:
+                click_on_element(driver, target_id, timeout=timeout)
+                return
+
+    raise RuntimeError(
+        f"No se encontró la opción esperada {row_match} en el nivel actual del portal MEF."
+    )
+
+
+def _read_list_item(
+    driver: Any,
+    list_xpath: str,
+    name_xpath: str,
+    index: int,
+    max_retries: int = DEFAULT_MAX_RETRIES,
+) -> tuple[str, str]:
+    """Lee nombre e ID de una fila de lista con reintentos acotados tras driver.back()."""
+    for attempt in range(1, max_retries + 1):
+        try:
+            elements = driver.find_elements(By.XPATH, list_xpath)
+            element = elements[index]
+            element_name = element.find_element(By.XPATH, name_xpath).text.strip()
+            row_id = element.get_attribute("id") or f"tr{index}"
+            return row_id, element_name
+        except (StaleElementReferenceException, IndexError) as exc:
+            if attempt == max_retries:
+                raise RuntimeError(
+                    f"No se pudo leer la fila {index} ({list_xpath}) tras {max_retries} intentos."
+                ) from exc
+    raise RuntimeError(f"No se pudo leer la fila {index} ({list_xpath}).")
+
+
 def _navigate_levels(
     driver: Any,
     levels: dict[str, RouteLevel],
@@ -233,7 +373,14 @@ def _navigate_levels(
     level = levels[current_level_name]
     main_frame = GLOBAL_SELECTORS["main_frame"]
 
-    if level.button_id:
+    if level.row_match:
+        _select_matching_row(
+            driver,
+            level.row_match,
+            fallback_button_id=level.button_id,
+        )
+        switch_to_frame(driver, main_frame)
+    elif level.button_id:
         click_on_element(driver, level.button_id)
         switch_to_frame(driver, main_frame)
 
@@ -248,9 +395,12 @@ def _navigate_levels(
             if _limit_reached(config, state):
                 break
 
-            elements = driver.find_elements(By.XPATH, level.list_xpath)
-            element = elements[i]
-            element_name = element.find_element(By.XPATH, level.name_xpath).text.strip()
+            row_id, element_name = _read_list_item(
+                driver,
+                level.list_xpath,
+                level.name_xpath,
+                i,
+            )
 
             if not matches_filter(element_name, active_filters):
                 continue
@@ -258,7 +408,6 @@ def _navigate_levels(
             if logger:
                 logger.info(f"[{year}] {level.field_name}: {element_name}")
 
-            row_id = element.get_attribute("id") or f"tr{i}"
             click_on_element(driver, row_id)
             switch_to_frame(driver, main_frame)
 
@@ -295,7 +444,15 @@ def _navigate_levels(
         return
 
     if level.table_id:
+        wait_for_table(driver, level.table_id)
         rows = extract_table_data(driver)
+        active_filters = _get_filters_for_level(config, level)
+        if active_filters:
+            rows = [
+                row
+                for row in rows
+                if row and matches_entity_filter(row[0], active_filters)
+            ]
         if not rows:
             return
 
@@ -351,9 +508,12 @@ def extract_route(
                 f"Años disponibles: {available_str}."
             )
 
-    for year in config.years:
+    for idx, year in enumerate(config.years):
         if _limit_reached(config, state):
             break
+
+        if idx > 0:
+            navigate_to_portal(driver, MEF_URL)
 
         if logger:
             logger.info(f"Extrayendo ruta {config.route} para el año {year}...")

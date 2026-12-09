@@ -98,7 +98,7 @@ async def test_run_with_actor_municipalidades_publica_por_lote_y_cierra_driver()
     assert len(actor.pushed_batches) == 2
     assert fake_driver.quit_called is True
     assert not actor.failed_messages
-    assert len(actor.status_messages) == 4
+    assert len(actor.status_messages) == 3
     assert "Registros publicados en Dataset: 3" in actor.status_messages[-1]
 
 
@@ -282,3 +282,64 @@ async def test_main_con_almacenamiento_local_apify_guarda_dataset(
     assert saved_item["Año"] == 2025
     assert saved_item["Departamento_Codigo"] == "01"
     assert saved_item["Departamento_Nombre"] == "AMAZONAS"
+
+
+@pytest.mark.asyncio
+async def test_run_with_actor_route_extractor_y_quit_seguro_en_finally() -> None:
+    actor = _FakeActor({"route": "SECTORES", "startYear": 2026, "endYear": 2026})
+
+    class _BrokenQuitDriver:
+        def quit(self) -> None:
+            raise RuntimeError("quit failed")
+
+    def _extractor(
+        driver: Any,
+        config: ActorConfig,
+        logger: Any = None,
+        on_batch: Any = None,
+        collect_records: bool = True,
+    ) -> list[dict[str, Any]]:
+        on_batch([{"Año": 2026, "Sector": "01: PCM"}])
+        on_batch([{"Año": 2026, "Sector": "02: JUSTICIA"}])
+        raise RuntimeError("scrape error")
+
+    total = await run_with_actor(
+        actor,
+        driver_factory=_BrokenQuitDriver,
+        route_extractor=_extractor,
+        status_interval_seconds=60.0,
+    )
+
+    assert total is None
+    assert len(actor.failed_messages) == 1
+    assert "scrape error" in actor.failed_messages[0]
+    assert any("No se pudo cerrar el navegador limpiamente" in msg for msg in actor.log.infos)
+    assert len(actor.status_messages) == 2
+
+
+def test_format_config_summary_incluye_municipalidades_y_ejecutoras() -> None:
+    from src.main import format_config_summary
+
+    muni_summary = format_config_summary(
+        ActorConfig(
+            route="MUNICIPALIDADES",
+            start_year=2026,
+            end_year=2026,
+            departments=("JUNIN",),
+            provinces=("1201",),
+            municipalities=("ONDORES",),
+        )
+    )
+    assert "Municipalidades: ONDORES" in muni_summary
+
+    sec_summary = format_config_summary(
+        ActorConfig(
+            route="SECTORES",
+            start_year=2026,
+            end_year=2026,
+            sectors=("01",),
+            pliegos=("001",),
+            ejecutoras=("003-3",),
+        )
+    )
+    assert "Ejecutoras: 003-3" in sec_summary

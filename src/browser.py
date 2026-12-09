@@ -7,7 +7,13 @@ from selenium import webdriver
 from selenium.webdriver.chrome.service import Service
 
 
-def create_chrome_driver(headless: bool = True) -> webdriver.Chrome:
+DEFAULT_PAGE_LOAD_TIMEOUT_SECONDS: int = 30
+
+
+def create_chrome_driver(
+    headless: bool = True,
+    page_load_timeout: int = DEFAULT_PAGE_LOAD_TIMEOUT_SECONDS,
+) -> webdriver.Chrome:
     """Inicializa una instancia de Chrome/Chromium compatible con Windows y Linux."""
     options = webdriver.ChromeOptions()
     if headless:
@@ -23,4 +29,6 @@ def create_chrome_driver(headless: bool = True) -> webdriver.Chrome:
 
     driver_path = os.environ.get("CHROMEDRIVER_PATH") or shutil.which("chromedriver")
     service = Service(executable_path=driver_path) if driver_path else Service()
-    return webdriver.Chrome(service=service, options=options)
+    driver = webdriver.Chrome(service=service, options=options)
+    driver.set_page_load_timeout(page_load_timeout)
+    return driver

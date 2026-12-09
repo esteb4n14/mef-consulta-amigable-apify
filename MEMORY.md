@@ -112,4 +112,18 @@ Adaptar el repositorio `AlexEvanan/Web-Scraping-Consulta-Amigable-MEF` para conv
   - `src/cleaner.py` mapea `(source_field, target_prefix)` para dividir tanto `"Unidad Ejecutora"` como `"Ejecutora"` en `Ejecutora_Codigo` / `Ejecutora_Nombre`.
   - Se añadieron pruebas en `tests/test_cleaner.py`, `tests/test_main.py` y prueba E2E de `extract_route()` para `SECTORES` en `tests/test_mef_scraper.py`.
   - Verificado con `py -3.13 -m pytest -v` (`55 passed in 2.05s`, Python 3.13.17).
-- Siguiente paso: refinar e implementar `MEF-11`.
+- Se completó `MEF-11` (robustecimiento de navegación Selenium, multi-año y Nivel de Gobierno):
+  - `src/routes.py` añade `row_match` (`M:`/`GOBIERNOS LOCALES`, `M:`/`MUNICIPALIDADES`, `E:`/`GOBIERNO NACIONAL`) manteniendo `button_id` como fallback.
+  - `src/mef_scraper.py` implementa `_select_matching_row()`, reinicio con `navigate_to_portal(driver, MEF_URL)` entre años (`idx > 0`), `wait_for_table()` con `WebDriverWait`, `_read_list_item()` con reintentos ante `StaleElementReferenceException` tras `driver.back()`, y validaciones defensivas en `get_final_headers()` y `get_available_years()`.
+  - `src/browser.py` configura `set_page_load_timeout(30)` en `create_chrome_driver()`.
+  - Verificado con `py -3.13 -m pytest -v` (`63 passed in 1.42s`, Python 3.13.17).
+- Se completó `MEF-12` (filtros sin tildes, resiliencia del Actor y consistencia de entrada):
+  - `src/mef_scraper.py` normaliza tildes/diacríticos en `matches_filter()`.
+  - `src/main.py` aplica throttling de `5.0s` a `set_status_message()`, protege `driver.quit()` en `finally` y generaliza `route_extractor` manteniendo `municipal_extractor` como alias compatible.
+  - `src/input_config.py` y `.actor/input_schema.json` actualizan `DEFAULT_YEAR = 2026` y validan `startYear >= 2007` para `MUNICIPALIDADES`; `README.md` documenta `.actor/output_schema.json`.
+  - Verificado con `py -3.13 -m pytest -v` (`66 passed`) y validación JSON de `.actor/*.json`.
+- Se completó `MEF-13` (filtro de entidad final `municipalities` y `ejecutoras`):
+  - `.actor/input_schema.json`, `src/input_config.py` y `src/main.py` añaden `municipalities` (requiere `provinces`) y `ejecutoras` (requiere `pliegos`).
+  - `src/routes.py` y `src/mef_scraper.py` (`matches_entity_filter`) filtran en memoria sobre `ctl00_CPH1_Mt0` por ubigeo/código o coincidencia parcial sin tildes, sin clics adicionales en Selenium.
+  - Verificado con `py -3.13 -m pytest -v` (`70 passed`) y validación JSON de `.actor/*.json`.
+- Siguiente paso: commit si el usuario lo solicita y refinar `MEF-14` (`GOBIERNOS_REGIONALES`, requiere verificación de selectores en vivo).
