@@ -343,3 +343,24 @@ def test_format_config_summary_incluye_municipalidades_y_ejecutoras() -> None:
         )
     )
     assert "Ejecutoras: 003-3" in sec_summary
+
+    proj_summary = format_config_summary(
+        ActorConfig(
+            route="MUNICIPALIDADES",
+            start_year=2026,
+            end_year=2026,
+            activity_project="PROYECTO",
+        )
+    )
+    assert "Tipo: PROYECTO" in proj_summary
+
+    breakdown_summary = format_config_summary(
+        ActorConfig(
+            route="MUNICIPALIDADES",
+            start_year=2026,
+            end_year=2026,
+            breakdown_by="FUENTE",
+            max_items=3,
+        )
+    )
+    assert "Desglose: FUENTE" in breakdown_summary

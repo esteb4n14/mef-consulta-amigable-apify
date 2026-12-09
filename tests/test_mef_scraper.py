@@ -365,6 +365,8 @@ def test_extract_municipalities_filtra_respeta_max_items_y_estructura(
     assert len(batches) == 1
     assert records[0] == {
         "Año": 2025,
+        "Moneda": "PEN",
+        "Fecha_Actualizacion_Portal": None,
         "Departamento": "01: AMAZONAS",
         "Provincia": "0101: CHACHAPOYAS",
         "Municipalidad": "010101-300001: MUNICIPALIDAD PROVINCIAL DE CHACHAPOYAS",
@@ -895,3 +897,228 @@ def test_extract_route_filtra_municipalities_y_ejecutoras_en_memoria(
         ejecutoras=("INEXISTENTE",),
     )
     assert extract_route(_FakeSectoresDriver(), sec_empty_cfg) == []
+
+
+def test_extract_route_gobiernos_regionales_e2e_offline(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from src.cleaner import clean_batch
+    from src.mef_scraper import extract_route
+    from src.routes import ROUTES
+
+    assert "GOBIERNOS_REGIONALES" in ROUTES
+    assert ROUTES["GOBIERNOS_REGIONALES"]["level_2"].row_match == (
+        "R:",
+        "GOBIERNOS REGIONALES",
+    )
+
+    class _FakeRegionalDriver(_FakeSectoresDriver):
+        def click_id(self, element_id: str) -> None:
+            if element_id == "ctl00_CPH1_RptData_ctl03_TD0":
+                self.current_view = "gob_regional"
+                return
+            super().click_id(element_id)
+
+    driver = _FakeRegionalDriver()
+    monkeypatch.setattr(mef_scraper, "switch_to_frame", lambda d, f, timeout=15: None)
+    monkeypatch.setattr(
+        mef_scraper,
+        "click_on_element",
+        lambda d, elem_id, timeout=15, max_retries=3: d.click_id(elem_id),
+    )
+    monkeypatch.setattr(
+        mef_scraper,
+        "get_available_years",
+        lambda d, elem_id, timeout=15: [2025, 2026],
+    )
+    monkeypatch.setattr(
+        mef_scraper,
+        "select_dropdown_option",
+        lambda d, elem_id, opt, timeout=15, max_retries=3: d.select_year(opt),
+    )
+
+    config = ActorConfig(
+        route="GOBIERNOS_REGIONALES",
+        start_year=2025,
+        end_year=2025,
+        sectors=("01",),
+        pliegos=("001",),
+        max_items=1,
+    )
+    records = extract_route(driver, config)
+    assert len(records) == 1
+    cleaned = clean_batch(records, "GOBIERNOS_REGIONALES")
+    assert cleaned[0]["Ejecutora_Codigo"] == "003-3"
+
+
+def test_extract_route_selecciona_activity_project_y_fecha_actualizacion(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from src.mef_scraper import extract_route
+
+    selected_dropdowns: list[tuple[str, str | int]] = []
+
+    class _PortalWithUpdateDriver(_FakePortalDriver):
+        def find_element(self, by: str, value: str) -> _FakeElement:
+            if (by, value) == ("tag name", "body"):
+                return _FakeElement(
+                    "Los montos están en Soles.\n"
+                    "La información se actualiza mensualmente. "
+                    "Última actualización: 30 de noviembre de 2026."
+                )
+            return super().find_element(by, value)
+
+    driver = _PortalWithUpdateDriver()
+    monkeypatch.setattr(mef_scraper, "switch_to_frame", lambda d, f, timeout=15: None)
+    monkeypatch.setattr(
+        mef_scraper,
+        "click_on_element",
+        lambda d, elem_id, timeout=15, max_retries=3: d.click_id(elem_id),
+    )
+    monkeypatch.setattr(
+        mef_scraper,
+        "get_available_years",
+        lambda d, elem_id, timeout=15: [2025, 2026],
+    )
+
+    def _fake_select(d: Any, elem_id: str, opt: str | int, timeout: int = 15, max_retries: int = 3) -> None:
+        selected_dropdowns.append((elem_id, opt))
+        if elem_id == "ctl00_CPH1_DrpYear":
+            d.select_year(opt)
+
+    monkeypatch.setattr(mef_scraper, "select_dropdown_option", _fake_select)
+
+    config = ActorConfig(
+        route="MUNICIPALIDADES",
+        start_year=2025,
+        end_year=2025,
+        activity_project="PROYECTO",
+        departments=("01",),
+        provinces=("0101",),
+        max_items=1,
+    )
+    records = extract_route(driver, config)
+
+    assert ("ctl00_CPH1_DrpActProy", "Proyecto") in selected_dropdowns
+    assert len(records) == 1
+    assert records[0]["Moneda"] == "PEN"
+    assert records[0]["Fecha_Actualizacion_Portal"] == "30 de noviembre de 2026"
+
+
+def test_extract_route_breakdown_by_fuente_offline(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from src.cleaner import clean_batch
+    from src.mef_scraper import extract_route
+
+    class _FakeBreakdownDriver(_FakePortalDriver):
+        def find_elements(self, by: str, value: str) -> list[_FakeElement]:
+            if (by, value) == ("xpath", "//tr[starts-with(@id, 'tr')]") and self.current_view == "municipalities":
+                return [
+                    _FakeElement(
+                        attrs={"id": "tr0"},
+                        children={
+                            ("xpath", "./td[2]"): [
+                                _FakeElement("010101-300001: MUNICIPALIDAD PROVINCIAL DE CHACHAPOYAS")
+                            ]
+                        },
+                    ),
+                    _FakeElement(
+                        attrs={"id": "tr1"},
+                        children={
+                            ("xpath", "./td[2]"): [
+                                _FakeElement("010102-300002: MUNICIPALIDAD DISTRITAL DE ASUNCION")
+                            ]
+                        },
+                    ),
+                ]
+            if (by, value) == ("css selector", "table.Data tr[id^='tr']") and self.current_view == "breakdown":
+                return [
+                    _FakeElement(
+                        children={
+                            ("tag name", "td"): [
+                                _FakeElement(""),
+                                _FakeElement("1: RECURSOS ORDINARIOS"),
+                                _FakeElement("100"),
+                                _FakeElement("200"),
+                                _FakeElement("150"),
+                                _FakeElement("140"),
+                                _FakeElement("130"),
+                                _FakeElement("120"),
+                                _FakeElement("110"),
+                                _FakeElement("60.0"),
+                            ]
+                        }
+                    )
+                ]
+            return super().find_elements(by, value)
+
+        def find_element(self, by: str, value: str) -> _FakeElement:
+            if (by, value) == ("id", "ctl00_CPH1_Mt0") and self.current_view == "breakdown":
+                top = [
+                    _FakeElement(""),
+                    _FakeElement("Fuente de Financiamiento"),
+                    _FakeElement("PIA"),
+                    _FakeElement("PIM"),
+                    _FakeElement("Certificación"),
+                    _FakeElement("Compromiso Anual"),
+                    _FakeElement("Ejecución", attrs={"colspan": "4"}),
+                ]
+                bottom = [
+                    _FakeElement("Atención de Compromiso Mensual"),
+                    _FakeElement("Devengado"),
+                    _FakeElement("Girado"),
+                    _FakeElement("Avance %"),
+                ]
+                return _FakeElement(
+                    children={
+                        ("xpath", ".//tr[1]/td | .//tr[1]/th"): top,
+                        ("xpath", ".//tr[2]/td | .//tr[2]/th"): bottom,
+                    }
+                )
+            return super().find_element(by, value)
+
+        def click_id(self, element_id: str) -> None:
+            if element_id == "tr1" and self.current_view == "municipalities":
+                self._push_view("muni_selected")
+                return
+            if element_id == "ctl00_CPH1_BtnFuenteAgregada":
+                self.current_view = "breakdown"
+                return
+            super().click_id(element_id)
+
+    driver = _FakeBreakdownDriver()
+    monkeypatch.setattr(mef_scraper, "switch_to_frame", lambda d, f, timeout=15: None)
+    monkeypatch.setattr(
+        mef_scraper,
+        "click_on_element",
+        lambda d, elem_id, timeout=15, max_retries=3: d.click_id(elem_id),
+    )
+    monkeypatch.setattr(
+        mef_scraper,
+        "get_available_years",
+        lambda d, elem_id, timeout=15: [2025, 2026],
+    )
+    monkeypatch.setattr(
+        mef_scraper,
+        "select_dropdown_option",
+        lambda d, elem_id, opt, timeout=15, max_retries=3: d.select_year(opt),
+    )
+
+    config = ActorConfig(
+        route="MUNICIPALIDADES",
+        start_year=2025,
+        end_year=2025,
+        departments=("01",),
+        provinces=("0101",),
+        municipalities=("ASUNCION",),
+        breakdown_by="FUENTE",
+    )
+    records = extract_route(driver, config)
+    assert len(records) == 1
+    assert records[0]["Fuente de Financiamiento"] == "1: RECURSOS ORDINARIOS"
+
+    cleaned = clean_batch(records, "MUNICIPALIDADES")
+    assert cleaned[0]["Municipalidad_Nombre"] == "MUNICIPALIDAD DISTRITAL DE ASUNCION"
+    assert cleaned[0]["Fuente de Financiamiento"] == "1: RECURSOS ORDINARIOS"
+    assert cleaned[0]["PIA"] == 100.0

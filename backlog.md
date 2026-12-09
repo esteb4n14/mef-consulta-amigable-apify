@@ -166,7 +166,7 @@
 - El filtrado ocurre en memoria sobre la tabla final `ctl00_CPH1_Mt0` sin clics adicionales en Selenium, soportando código/ubigeo y coincidencia parcial normalizada (ej. `ONDORES`).
 
 #### MEF-14 — Incorporar ruta `GOBIERNOS_REGIONALES`
-**Estado:** PROPUESTA  
+**Estado:** HECHA  
 **Objetivo:** habilitar el tercer nivel de gobierno del portal (`R: GOBIERNOS REGIONALES` → Sector → Pliego → Unidad Ejecutora).
 
 **Criterios de aceptación propuestos:**
@@ -174,7 +174,7 @@
 - La ruta `GOBIERNOS_REGIONALES` extrae, limpia y publica registros con la misma calidad que `MUNICIPALIDADES` y `SECTORES`, con pruebas offline y verificación controlada en vivo.
 
 #### MEF-15 — Filtro global `Actividad / Proyecto`, fecha de corte y glosario oficial
-**Estado:** PROPUESTA  
+**Estado:** HECHA  
 **Objetivo:** permitir separar gasto corriente (`Actividad`) de inversión (`Proyecto`), registrar la fecha de actualización del portal y documentar los términos presupuestales para usuarios no técnicos.
 
 **Criterios de aceptación propuestos:**
@@ -183,7 +183,7 @@
 - Se captura y expone la fecha de última actualización del portal MEF y se incorporan moneda (PEN) y glosario oficial (`PIA`, `PIM`, `Certificación`, `Compromiso`, `Devengado`, `Girado`) en esquemas y `README.md`.
 
 #### MEF-16 — Desglose adicional opcional de 1 dimensión (`breakdownBy`)
-**Estado:** PROPUESTA  
+**Estado:** HECHA  
 **Objetivo:** habilitar consultas sobre las demás dimensiones del manual MEF (`Mes`, `Trimestre`, `Fuente`, `Genérica`, `Función`, `Categoría Presupuestal`) sin explosión combinatoria.
 
 **Criterios de aceptación propuestos:**

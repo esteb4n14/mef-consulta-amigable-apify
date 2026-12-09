@@ -34,12 +34,10 @@ Adaptar el repositorio `AlexEvanan/Web-Scraping-Consulta-Amigable-MEF` para conv
 - Se recomienda conservar Selenium inicialmente dentro de Docker Apify para reutilizar selectores y lógica validada antes de evaluar migraciones (sin decisión definitiva cerrada hasta probar compatibilidad).
 - La auditoría técnica inicial (`MEF-00`) quedó completada y aprobada sin modificar el código original.
 
-## Hipótesis y aspectos por verificar (Fase 5 y 6)
+## Hipótesis y aspectos por verificar
 
-- Comportamiento real del portal al cambiar de año en consultas multi-año y selector exacto del botón `Reiniciar` (para `MEF-11`).
-- Selectores exactos de la fila `R: GOBIERNOS REGIONALES` y su navegación `Sector → Pliego → Ejecutora` en vivo (para `MEF-14`).
-- Selector exacto del dropdown global `Actividad / Proyecto`, ubicación DOM de la nota `Última actualización` y equivalencia entre `/transparencia/mensual/` y `/transparencia/Navegador/default.aspx` (para `MEF-15`).
-- Selectores exactos de los botones de dimensiones adicionales (`Mes`, `Trimestre`, `Fuente`, `Genérica`, `Función`, `Categoría Presupuestal`) y posible paginación en tablas grandes (para `MEF-16`).
+- `MEF-11` optó por `navigate_to_portal(driver, MEF_URL)` entre años (sin depender del botón `Reiniciar`).
+- Selectores de `GOBIERNOS_REGIONALES`, `DrpActProy`, fecha de corte y dimensiones de `breakdownBy` ya verificados en vivo en Docker; queda pendiente evaluar paginación solo si aparecen tablas grandes que excedan una página.
 
 ## Hallazgos técnicos confirmados (auditoría MEF-00)
 
@@ -126,4 +124,16 @@ Adaptar el repositorio `AlexEvanan/Web-Scraping-Consulta-Amigable-MEF` para conv
   - `.actor/input_schema.json`, `src/input_config.py` y `src/main.py` añaden `municipalities` (requiere `provinces`) y `ejecutoras` (requiere `pliegos`).
   - `src/routes.py` y `src/mef_scraper.py` (`matches_entity_filter`) filtran en memoria sobre `ctl00_CPH1_Mt0` por ubigeo/código o coincidencia parcial sin tildes, sin clics adicionales en Selenium.
   - Verificado con `py -3.13 -m pytest -v` (`70 passed`) y validación JSON de `.actor/*.json`.
-- Siguiente paso: commit si el usuario lo solicita y refinar `MEF-14` (`GOBIERNOS_REGIONALES`, requiere verificación de selectores en vivo).
+- Se completó `MEF-14` (ruta `GOBIERNOS_REGIONALES`):
+  - Verificación en vivo en Docker (`mef-actor:dev`) confirmó `R: GOBIERNOS REGIONALES` → `ctl00_CPH1_BtnSector` → `ctl00_CPH1_BtnPliego` → `ctl00_CPH1_BtnEjecutora` (`ctl00_CPH1_Mt0` con `Unidad Ejecutora`).
+  - `src/routes.py`, `src/input_config.py`, `src/cleaner.py`, `.actor/input_schema.json` y `README.md` actualizados reutilizando la estructura de `SECTORES`.
+  - Verificado con `py -3.13 -m pytest -q` (`73 passed`) y prueba controlada en vivo en Docker (`maxItems=2`, Sector `99`, Pliego `440`, 2 registros limpios).
+- Se completó `MEF-15` (filtro `Actividad / Proyecto`, fecha de corte y glosario oficial):
+  - Verificación en vivo en Docker confirmó `ctl00_CPH1_DrpActProy` (`ActProy`, `Actividad`, `Proyecto`), texto de moneda (`Soles`) y fecha (`Última actualización: 30 de noviembre de 2026`), y URL `/transparencia/Navegador/default.aspx` vs `/transparencia/mensual/`.
+  - `src/routes.py`, `src/input_config.py`, `src/mef_scraper.py`, `src/main.py`, `.actor/input_schema.json`, `.actor/dataset_schema.json` y `README.md` actualizados con `activityProject`, `Moneda` (`PEN`), `Fecha_Actualizacion_Portal` y glosario presupuestal.
+  - Verificado con `py -3.13 -m pytest -q` (`75 passed`), validación JSON de `.actor/*.json` y prueba controlada en vivo en Docker (`activityProject="PROYECTO"`, `maxItems=2`, 2 registros reales con `Fecha_Actualizacion_Portal: "30 de noviembre de 2026"`).
+- Se completó `MEF-16` (desglose opcional de 1 dimensión `breakdownBy`):
+  - Verificación en vivo en Docker confirmó los 6 botones (`ctl00_CPH1_BtnMes`, `BtnTrimestre`, `BtnFuenteAgregada`, `BtnGenerica`, `BtnFuncion`, `BtnProgramaPpto`) y sus encabezados (`Mes`, `Trimestre`, `Fuente de Financiamiento`, `Genérica`, `Función`, `Categoría Presupuestal`).
+  - `src/routes.py` (`BREAKDOWN_BUTTON_IDS`, `build_route_levels`), `src/input_config.py` (guarda de alcance: requiere `municipalities`/`ejecutoras` o `maxItems`), `src/mef_scraper.py`, `src/main.py`, `.actor/input_schema.json`, `.actor/dataset_schema.json` y `README.md` actualizados.
+  - Verificado con `py -3.13 -m pytest -q` (`77 passed`), validación JSON de `.actor/*.json` y prueba controlada en vivo en Docker (`breakdownBy="FUENTE"`, `municipalities=["ASUNCION"]`, `maxItems=3`, 3 registros reales).
+- Siguiente paso: commit de Fase 6 (`MEF-14`, `MEF-15` y `MEF-16`) si el usuario lo solicita.

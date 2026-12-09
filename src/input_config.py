@@ -3,12 +3,29 @@
 from dataclasses import dataclass
 from typing import Any
 
-VALID_ROUTES: tuple[str, ...] = ("MUNICIPALIDADES", "SECTORES")
+VALID_ROUTES: tuple[str, ...] = ("MUNICIPALIDADES", "SECTORES", "GOBIERNOS_REGIONALES")
 DEFAULT_ROUTE: str = "MUNICIPALIDADES"
+VALID_ACTIVITY_PROJECT: tuple[str, ...] = ("TODOS", "ACTIVIDAD", "PROYECTO")
+DEFAULT_ACTIVITY_PROJECT: str = "TODOS"
+VALID_BREAKDOWN_BY: tuple[str, ...] = (
+    "NINGUNO",
+    "MES",
+    "TRIMESTRE",
+    "FUENTE",
+    "GENERICA",
+    "FUNCION",
+    "CATEGORIA_PRESUPUESTAL",
+)
+DEFAULT_BREAKDOWN_BY: str = "NINGUNO"
 DEFAULT_YEAR: int = 2026
 MIN_YEAR: int = 2000
 MIN_LOCAL_GOV_YEAR: int = 2007
 MAX_YEAR: int = 2100
+
+_SECTOR_ROUTE_RULE: tuple[tuple[str, ...], tuple[str, ...]] = (
+    ("departments", "provinces", "municipalities"),
+    ("sectors", "pliegos", "ejecutoras"),
+)
 
 # Mapeo por ruta: (campos no permitidos en la ruta, cadena jerárquica padre -> hijo).
 _ROUTE_RULES: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
@@ -16,10 +33,8 @@ _ROUTE_RULES: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
         ("sectors", "pliegos", "ejecutoras"),
         ("departments", "provinces", "municipalities"),
     ),
-    "SECTORES": (
-        ("departments", "provinces", "municipalities"),
-        ("sectors", "pliegos", "ejecutoras"),
-    ),
+    "SECTORES": _SECTOR_ROUTE_RULE,
+    "GOBIERNOS_REGIONALES": _SECTOR_ROUTE_RULE,
 }
 
 
@@ -30,6 +45,8 @@ class ActorConfig:
     route: str
     start_year: int
     end_year: int
+    activity_project: str = DEFAULT_ACTIVITY_PROJECT
+    breakdown_by: str = DEFAULT_BREAKDOWN_BY
     departments: tuple[str, ...] = ()
     provinces: tuple[str, ...] = ()
     municipalities: tuple[str, ...] = ()
@@ -109,6 +126,40 @@ def _validate_filter_list(raw_value: Any, field_name: str) -> tuple[str, ...]:
     return tuple(cleaned)
 
 
+def _validate_activity_project(raw_value: Any) -> str:
+    if raw_value is None:
+        return DEFAULT_ACTIVITY_PROJECT
+    if not isinstance(raw_value, str) or not raw_value.strip():
+        raise ValueError(
+            "El parámetro 'activityProject' debe ser uno de: "
+            f"{', '.join(VALID_ACTIVITY_PROJECT)}."
+        )
+    normalized = raw_value.strip().upper()
+    if normalized not in VALID_ACTIVITY_PROJECT:
+        raise ValueError(
+            f"Valor no soportado para 'activityProject': '{raw_value}'. "
+            f"Valores permitidos: {', '.join(VALID_ACTIVITY_PROJECT)}."
+        )
+    return normalized
+
+
+def _validate_breakdown_by(raw_value: Any) -> str:
+    if raw_value is None:
+        return DEFAULT_BREAKDOWN_BY
+    if not isinstance(raw_value, str) or not raw_value.strip():
+        raise ValueError(
+            "El parámetro 'breakdownBy' debe ser uno de: "
+            f"{', '.join(VALID_BREAKDOWN_BY)}."
+        )
+    normalized = raw_value.strip().upper()
+    if normalized not in VALID_BREAKDOWN_BY:
+        raise ValueError(
+            f"Valor no soportado para 'breakdownBy': '{raw_value}'. "
+            f"Valores permitidos: {', '.join(VALID_BREAKDOWN_BY)}."
+        )
+    return normalized
+
+
 def _validate_max_items(raw_max_items: Any) -> int | None:
     if raw_max_items is None:
         return None
@@ -178,11 +229,25 @@ def validate_input(raw_input: Any) -> ActorConfig:
     _validate_route_dependencies(route, filters_by_name)
 
     max_items = _validate_max_items(payload.get("maxItems"))
+    activity_project = _validate_activity_project(payload.get("activityProject"))
+    breakdown_by = _validate_breakdown_by(payload.get("breakdownBy"))
+
+    if breakdown_by != DEFAULT_BREAKDOWN_BY:
+        has_entity_filter = bool(
+            filters_by_name["municipalities"] or filters_by_name["ejecutoras"]
+        )
+        if not has_entity_filter and max_items is None:
+            raise ValueError(
+                "Para usar 'breakdownBy' debes indicar al menos un filtro de entidad "
+                "('municipalities'/'ejecutoras') o un límite 'maxItems'."
+            )
 
     return ActorConfig(
         route=route,
         start_year=start_year,
         end_year=end_year,
+        activity_project=activity_project,
+        breakdown_by=breakdown_by,
         departments=filters_by_name["departments"],
         provinces=filters_by_name["provinces"],
         municipalities=filters_by_name["municipalities"],

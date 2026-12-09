@@ -43,8 +43,18 @@ def format_config_summary(config: ActorConfig) -> str:
         if config.max_items is not None
         else ""
     )
+    type_text = (
+        f" | Tipo: {config.activity_project}"
+        if config.activity_project != "TODOS"
+        else ""
+    )
+    breakdown_text = (
+        f" | Desglose: {config.breakdown_by}"
+        if config.breakdown_by != "NINGUNO"
+        else ""
+    )
     return (
-        f"Ruta: {config.route} | Años: {years_text} | "
+        f"Ruta: {config.route} | Años: {years_text}{type_text}{breakdown_text} | "
         f"Filtros: {filters_text}{limit_text}"
     )
 

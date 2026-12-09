@@ -2,6 +2,7 @@
 
 from collections.abc import Callable
 from dataclasses import dataclass
+import re
 from typing import Any
 import unicodedata
 
@@ -15,12 +16,19 @@ from selenium.webdriver.support import expected_conditions as EC
 from selenium.webdriver.support.ui import Select, WebDriverWait
 
 from .input_config import ActorConfig
-from .routes import GLOBAL_SELECTORS, MEF_URL, ROUTES, RouteLevel
+from .routes import (
+    ACTIVITY_PROJECT_OPTIONS,
+    GLOBAL_SELECTORS,
+    MEF_URL,
+    RouteLevel,
+    build_route_levels,
+)
 
 DEFAULT_TIMEOUT_SECONDS: int = 15
 DEFAULT_MAX_RETRIES: int = 3
+PORTAL_CURRENCY: str = "PEN"
 
-Record = dict[str, str | int]
+Record = dict[str, str | int | None]
 BatchCallback = Callable[[list[Record]], None]
 
 
@@ -30,6 +38,7 @@ class _ExtractionState:
     headers: list[str]
     total_count: int = 0
     collect_records: bool = True
+    portal_last_updated: str | None = None
 
 
 def _normalize_text(text: str) -> str:
@@ -258,11 +267,28 @@ def extract_table_data(driver: Any) -> list[list[str]]:
     return datos_tabla
 
 
+def extract_portal_last_updated(driver: Any) -> str | None:
+    """Extrae la fecha de última actualización visible en el frame del portal MEF."""
+    try:
+        body_text = driver.find_element(By.TAG_NAME, "body").text or ""
+    except Exception:
+        return None
+    match = re.search(
+        r"Última actualización:\s*([^\.\r\n]+)",
+        body_text,
+        flags=re.IGNORECASE,
+    )
+    if not match:
+        return None
+    return match.group(1).strip()
+
+
 def _build_records(
     year: int,
     context: dict[str, str],
     headers: list[str],
     rows: list[list[str]],
+    portal_last_updated: str | None = None,
 ) -> list[Record]:
     records: list[Record] = []
     for row in rows:
@@ -271,7 +297,12 @@ def _build_records(
                 f"Desajuste de columnas: se esperaban {len(headers)} encabezados "
                 f"pero la fila tiene {len(row)} valores."
             )
-        record: Record = {"Año": year, **context}
+        record: Record = {
+            "Año": year,
+            "Moneda": PORTAL_CURRENCY,
+            "Fecha_Actualizacion_Portal": portal_last_updated,
+            **context,
+        }
         for header, value in zip(headers, row):
             record[header] = value
         records.append(record)
@@ -402,7 +433,12 @@ def _navigate_levels(
                 i,
             )
 
-            if not matches_filter(element_name, active_filters):
+            matcher = (
+                matches_entity_filter
+                if level.filter_key in ("municipalities", "ejecutoras")
+                else matches_filter
+            )
+            if not matcher(element_name, active_filters):
                 continue
 
             if logger:
@@ -464,7 +500,13 @@ def _navigate_levels(
                 )
             state.headers.extend(extracted_headers)
 
-        batch = _build_records(year, context, state.headers, rows)
+        batch = _build_records(
+            year,
+            context,
+            state.headers,
+            rows,
+            portal_last_updated=state.portal_last_updated,
+        )
         if config.max_items is not None:
             remaining = config.max_items - state.total_count
             if remaining <= 0:
@@ -485,8 +527,8 @@ def extract_route(
     on_batch: BatchCallback | None = None,
     collect_records: bool = True,
 ) -> list[Record]:
-    """Ejecuta la extracción de la ruta configurada (MUNICIPALIDADES o SECTORES)."""
-    levels = ROUTES.get(config.route)
+    """Ejecuta la extracción de la ruta configurada."""
+    levels = build_route_levels(config.route, config.breakdown_by)
     if levels is None:
         raise ValueError(f"Ruta no soportada para extracción: {config.route}")
 
@@ -496,6 +538,11 @@ def extract_route(
         collect_records=collect_records,
     )
     navigate_to_portal(driver, MEF_URL)
+    state.portal_last_updated = extract_portal_last_updated(driver)
+    if state.portal_last_updated and logger:
+        logger.info(
+            f"Última actualización del portal MEF: {state.portal_last_updated}"
+        )
 
     available_years = get_available_years(driver, GLOBAL_SELECTORS["year_dropdown"])
     if available_years:
@@ -520,6 +567,14 @@ def extract_route(
 
         select_dropdown_option(driver, GLOBAL_SELECTORS["year_dropdown"], year)
         switch_to_frame(driver, GLOBAL_SELECTORS["main_frame"])
+
+        if config.activity_project != "TODOS":
+            select_dropdown_option(
+                driver,
+                GLOBAL_SELECTORS["activity_project_dropdown"],
+                ACTIVITY_PROJECT_OPTIONS[config.activity_project],
+            )
+            switch_to_frame(driver, GLOBAL_SELECTORS["main_frame"])
 
         _navigate_levels(
             driver=driver,

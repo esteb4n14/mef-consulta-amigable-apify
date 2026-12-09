@@ -83,3 +83,23 @@ def test_clean_batch_sectores() -> None:
     assert cleaned[0]["Avance %"] == 75.0
     assert "Ejecutora" not in cleaned[1]
     assert cleaned[1]["Ejecutora_Codigo"] == "001-0001"
+
+
+def test_clean_batch_gobiernos_regionales() -> None:
+    cleaned = clean_batch(
+        [
+            {
+                "Año": 2026,
+                "Sector": "99: GOBIERNOS REGIONALES",
+                "Pliego": "440: GOBIERNO REGIONAL AMAZONAS",
+                "Unidad Ejecutora": "001-721: SEDE CENTRAL",
+                "PIA": "1,234.50",
+            }
+        ],
+        "GOBIERNOS_REGIONALES",
+    )
+    assert cleaned[0]["Sector_Codigo"] == "99"
+    assert cleaned[0]["Pliego_Codigo"] == "440"
+    assert cleaned[0]["Ejecutora_Codigo"] == "001-721"
+    assert cleaned[0]["Ejecutora_Nombre"] == "SEDE CENTRAL"
+    assert cleaned[0]["PIA"] == 1234.5

@@ -13,18 +13,21 @@ NUMERIC_COLUMNS: tuple[str, ...] = (
     "Avance %",
 )
 
+_SECTOR_SPLIT_FIELDS: tuple[tuple[str, str], ...] = (
+    ("Sector", "Sector"),
+    ("Pliego", "Pliego"),
+    ("Unidad Ejecutora", "Ejecutora"),
+    ("Ejecutora", "Ejecutora"),
+)
+
 SPLIT_FIELDS_BY_ROUTE: dict[str, tuple[tuple[str, str], ...]] = {
     "MUNICIPALIDADES": (
         ("Departamento", "Departamento"),
         ("Provincia", "Provincia"),
         ("Municipalidad", "Municipalidad"),
     ),
-    "SECTORES": (
-        ("Sector", "Sector"),
-        ("Pliego", "Pliego"),
-        ("Unidad Ejecutora", "Ejecutora"),
-        ("Ejecutora", "Ejecutora"),
-    ),
+    "SECTORES": _SECTOR_SPLIT_FIELDS,
+    "GOBIERNOS_REGIONALES": _SECTOR_SPLIT_FIELDS,
 }
 
 

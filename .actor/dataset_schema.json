@@ -4,6 +4,8 @@
     "type": "object",
     "properties": {
       "Año": { "type": "integer", "title": "Año fiscal" },
+      "Moneda": { "type": "string", "title": "Moneda (PEN - Soles)" },
+      "Fecha_Actualizacion_Portal": { "type": "string", "title": "Última actualización MEF" },
       "Departamento_Codigo": { "type": "string", "title": "Código Departamento" },
       "Departamento_Nombre": { "type": "string", "title": "Departamento" },
       "Provincia_Codigo": { "type": "string", "title": "Código Provincia" },
@@ -16,14 +18,20 @@
       "Pliego_Nombre": { "type": "string", "title": "Pliego" },
       "Ejecutora_Codigo": { "type": "string", "title": "Código Ejecutora" },
       "Ejecutora_Nombre": { "type": "string", "title": "Ejecutora" },
-      "PIA": { "type": "number", "title": "PIA" },
-      "PIM": { "type": "number", "title": "PIM" },
-      "Certificación": { "type": "number", "title": "Certificación" },
-      "Compromiso Anual": { "type": "number", "title": "Compromiso Anual" },
-      "Atención de Compromiso Mensual": { "type": "number", "title": "Atención de Compromiso Mensual" },
-      "Devengado": { "type": "number", "title": "Devengado" },
-      "Girado": { "type": "number", "title": "Girado" },
-      "Avance %": { "type": "number", "title": "Avance %" }
+      "Mes": { "type": "string", "title": "Mes (desglose opcional)" },
+      "Trimestre": { "type": "string", "title": "Trimestre (desglose opcional)" },
+      "Fuente de Financiamiento": { "type": "string", "title": "Fuente de Financiamiento (desglose opcional)" },
+      "Genérica": { "type": "string", "title": "Genérica (desglose opcional)" },
+      "Función": { "type": "string", "title": "Función (desglose opcional)" },
+      "Categoría Presupuestal": { "type": "string", "title": "Categoría Presupuestal (desglose opcional)" },
+      "PIA": { "type": "number", "title": "PIA", "description": "Presupuesto Institucional de Apertura (PEN)." },
+      "PIM": { "type": "number", "title": "PIM", "description": "Presupuesto Institucional Modificado (PEN)." },
+      "Certificación": { "type": "number", "title": "Certificación", "description": "Crédito presupuestario reservado para un gasto (PEN)." },
+      "Compromiso Anual": { "type": "number", "title": "Compromiso Anual", "description": "Acuerdo de realización de gasto aprobado para el año fiscal (PEN)." },
+      "Atención de Compromiso Mensual": { "type": "number", "title": "Atención de Compromiso Mensual", "description": "Compromiso mensual atendido con cargo al crédito presupuestario (PEN)." },
+      "Devengado": { "type": "number", "title": "Devengado", "description": "Obligación de pago reconocida tras acreditarse la prestación/bien (PEN)." },
+      "Girado": { "type": "number", "title": "Girado", "description": "Autorización de pago emitida para cancelar el devengado (PEN)." },
+      "Avance %": { "type": "number", "title": "Avance %", "description": "Porcentaje de ejecución (Devengado / PIM * 100)." }
     }
   },
   "views": {

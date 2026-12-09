@@ -207,3 +207,68 @@ def test_validate_input_municipalities_y_ejecutoras_respetan_jerarquia() -> None
 
     with pytest.raises(ValueError, match="SECTORES"):
         validate_input({"route": "SECTORES", "municipalities": ["ONDORES"]})
+
+
+def test_validate_input_gobiernos_regionales_y_filtros() -> None:
+    cfg = validate_input(
+        {
+            "route": "GOBIERNOS_REGIONALES",
+            "startYear": 2026,
+            "sectors": ["99"],
+            "pliegos": ["440"],
+            "ejecutoras": ["721"],
+        }
+    )
+    assert cfg.route == "GOBIERNOS_REGIONALES"
+    assert cfg.sectors == ("99",)
+    assert cfg.pliegos == ("440",)
+    assert cfg.ejecutoras == ("721",)
+
+    with pytest.raises(ValueError, match="GOBIERNOS_REGIONALES"):
+        validate_input({"route": "GOBIERNOS_REGIONALES", "departments": ["AMAZONAS"]})
+
+
+def test_validate_input_activity_project() -> None:
+    assert validate_input({}).activity_project == "TODOS"
+    assert validate_input({"activityProject": "proyecto"}).activity_project == "PROYECTO"
+    assert validate_input({"activityProject": "ACTIVIDAD"}).activity_project == "ACTIVIDAD"
+
+    with pytest.raises(ValueError, match="activityProject"):
+        validate_input({"activityProject": "INVERSION"})
+
+
+def test_validate_input_breakdown_by_y_guardas_de_alcance() -> None:
+    assert validate_input({}).breakdown_by == "NINGUNO"
+
+    with pytest.raises(ValueError, match="breakdownBy"):
+        validate_input({"breakdownBy": "OTRO"})
+
+    with pytest.raises(ValueError, match="maxItems"):
+        validate_input(
+            {
+                "route": "MUNICIPALIDADES",
+                "departments": ["AMAZONAS"],
+                "provinces": ["0101"],
+                "breakdownBy": "FUENTE",
+            }
+        )
+
+    cfg_muni = validate_input(
+        {
+            "route": "MUNICIPALIDADES",
+            "departments": ["AMAZONAS"],
+            "provinces": ["0101"],
+            "municipalities": ["CHACHAPOYAS"],
+            "breakdownBy": "fuente",
+        }
+    )
+    assert cfg_muni.breakdown_by == "FUENTE"
+
+    cfg_limit = validate_input(
+        {
+            "route": "SECTORES",
+            "breakdownBy": "MES",
+            "maxItems": 5,
+        }
+    )
+    assert cfg_limit.breakdown_by == "MES"

@@ -9,7 +9,7 @@ Actor de Apify en Python 3.13 y Selenium headless para extraer, normalizar y pub
 - `.actor/dataset_schema.json`: esquema y vista de tabla del Dataset de salida.
 - `.actor/output_schema.json`: definición de la salida estructurada del Actor en Apify.
 - `src/input_config.py`: validación de parámetros y dependencias jerárquicas entre filtros.
-- `src/routes.py`: definición declarativa de URL, selectores y niveles para `MUNICIPALIDADES` y `SECTORES`.
+- `src/routes.py`: definición declarativa de URL, selectores y niveles para `MUNICIPALIDADES`, `SECTORES` y `GOBIERNOS_REGIONALES`.
 - `src/browser.py`: configuración de Chrome headless para Selenium.
 - `src/mef_scraper.py`: navegación por niveles, validación dinámica de años disponibles, reintentos acotados y extracción por lotes.
 - `src/cleaner.py`: normalización por lote (separación de códigos/nombres y conversión numérica sin dependencias externas).
@@ -19,10 +19,12 @@ Actor de Apify en Python 3.13 y Selenium headless para extraer, normalizar y pub
 
 ## Parámetros de entrada (`INPUT.json`)
 
-- `route` *(obligatorio)*: `"MUNICIPALIDADES"` o `"SECTORES"`.
+- `route` *(obligatorio)*: `"MUNICIPALIDADES"`, `"SECTORES"` o `"GOBIERNOS_REGIONALES"`.
 - `startYear`, `endYear` *(obligatorios)*: rango inclusivo de años fiscales (`startYear <= endYear`). La disponibilidad real se valida dinámicamente contra el selector de años del portal MEF.
+- `activityProject` *(opcional, default `"TODOS"`)*: `"TODOS"`, `"ACTIVIDAD"` (gasto corriente) o `"PROYECTO"` (inversión).
+- `breakdownBy` *(opcional, default `"NINGUNO"`)*: desglose adicional de 1 dimensión dentro de la entidad final (`"MES"`, `"TRIMESTRE"`, `"FUENTE"`, `"GENERICA"`, `"FUNCION"`, `"CATEGORIA_PRESUPUESTAL"`). Requiere filtro de entidad (`municipalities`/`ejecutoras`) o `maxItems`.
 - `departments`, `provinces`, `municipalities` *(opcionales, solo `MUNICIPALIDADES`)*: filtros jerárquicos por código, nombre o texto completo; `provinces` requiere `departments`, y `municipalities` (soporta ubigeo/código o nombre parcial) requiere `provinces`.
-- `sectors`, `pliegos`, `ejecutoras` *(opcionales, solo `SECTORES`)*: filtros jerárquicos; `pliegos` requiere `sectors`, y `ejecutoras` (soporta código o nombre parcial) requiere `pliegos`.
+- `sectors`, `pliegos`, `ejecutoras` *(opcionales, solo `SECTORES` y `GOBIERNOS_REGIONALES`)*: filtros jerárquicos; `pliegos` requiere `sectors`, y `ejecutoras` (soporta código o nombre parcial) requiere `pliegos`.
 - `maxItems` *(opcional)*: límite máximo de registros a extraer (`>= 1`).
 
 ### Ejemplos de configuración
@@ -54,9 +56,21 @@ Actor de Apify en Python 3.13 y Selenium headless para extraer, normalizar y pub
 Cada registro publicado en el Dataset se normaliza por lote:
 - Columnas jerárquicas separadas en `*_Codigo` (`string`) y `*_Nombre` (`string`):
   - `MUNICIPALIDADES`: `Departamento_Codigo`, `Departamento_Nombre`, `Provincia_Codigo`, `Provincia_Nombre`, `Municipalidad_Codigo`, `Municipalidad_Nombre`.
-  - `SECTORES`: `Sector_Codigo`, `Sector_Nombre`, `Pliego_Codigo`, `Pliego_Nombre`, `Ejecutora_Codigo`, `Ejecutora_Nombre`.
-- `Año` (`integer`).
-- Montos y avance (`number` o `null` si está vacío): `PIA`, `PIM`, `Certificación`, `Compromiso Anual`, `Atención de Compromiso Mensual`, `Devengado`, `Girado`, `Avance %`.
+  - `SECTORES` y `GOBIERNOS_REGIONALES`: `Sector_Codigo`, `Sector_Nombre`, `Pliego_Codigo`, `Pliego_Nombre`, `Ejecutora_Codigo`, `Ejecutora_Nombre`.
+- `Año` (`integer`), `Moneda` (`string`, `"PEN"` — Soles) y `Fecha_Actualizacion_Portal` (`string` o `null`, fecha de corte informada por el portal MEF).
+- Columna de desglose opcional (según `breakdownBy`): `Mes`, `Trimestre`, `Fuente de Financiamiento`, `Genérica`, `Función` o `Categoría Presupuestal`.
+- Montos y avance (`number` o `null` si está vacío, expresados en Soles / PEN): `PIA`, `PIM`, `Certificación`, `Compromiso Anual`, `Atención de Compromiso Mensual`, `Devengado`, `Girado`, `Avance %`.
+
+### Glosario presupuestal oficial (MEF)
+
+- **PIA (Presupuesto Institucional de Apertura):** presupuesto inicial aprobado para el año fiscal.
+- **PIM (Presupuesto Institucional Modificado):** presupuesto actualizado tras incorporaciones o modificaciones durante el año.
+- **Certificación:** reserva de crédito presupuestario previa a comprometer un gasto.
+- **Compromiso Anual:** acuerdo de realización de gasto aprobado con cargo al presupuesto anual.
+- **Atención de Compromiso Mensual:** monto del compromiso programado/atendido para el mes.
+- **Devengado:** obligación de pago reconocida una vez acreditada la entrega del bien o prestación del servicio.
+- **Girado:** autorización de pago emitida para cancelar el gasto devengado.
+- **Avance %:** porcentaje de ejecución presupuestal (`Devengado / PIM * 100`).
 
 ## Pruebas y ejecución local
 

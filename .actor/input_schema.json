@@ -9,10 +9,11 @@
       "title": "Ruta de extracción",
       "type": "string",
       "description": "Nivel de gobierno del portal MEF Consulta Amigable a extraer.",
-      "enum": ["MUNICIPALIDADES", "SECTORES"],
+      "enum": ["MUNICIPALIDADES", "SECTORES", "GOBIERNOS_REGIONALES"],
       "enumTitles": [
         "Municipalidades (Gobiernos Locales)",
-        "Sectores (Gobierno Nacional)"
+        "Sectores (Gobierno Nacional)",
+        "Gobiernos Regionales"
       ],
       "default": "MUNICIPALIDADES",
       "editor": "select"
@@ -34,6 +35,19 @@
       "minimum": 2000,
       "maximum": 2100,
       "editor": "number"
+    },
+    "activityProject": {
+      "title": "Tipo de gasto (Actividad / Proyecto)",
+      "type": "string",
+      "description": "Permite consultar todo el gasto o filtrar solo gasto corriente (Actividades) o inversión (Proyectos).",
+      "enum": ["TODOS", "ACTIVIDAD", "PROYECTO"],
+      "enumTitles": [
+        "Actividades y Proyectos (Todos)",
+        "Solo Actividades (gasto corriente)",
+        "Solo Proyectos (inversión)"
+      ],
+      "default": "TODOS",
+      "editor": "select"
     },
     "departments": {
       "sectionCaption": "Filtros opcionales — Municipalidades",
@@ -68,8 +82,8 @@
       }
     },
     "sectors": {
-      "sectionCaption": "Filtros opcionales — Sectores",
-      "sectionDescription": "Aplica estos filtros únicamente si elegiste la ruta Sectores. Déjalos vacíos para consultar todos los sectores.",
+      "sectionCaption": "Filtros opcionales — Sectores y Gobiernos Regionales",
+      "sectionDescription": "Aplica estos filtros si elegiste la ruta Sectores o Gobiernos Regionales. Déjalos vacíos para consultar todo.",
       "title": "Sectores",
       "type": "array",
       "description": "Lista opcional de sectores del Gobierno Nacional a consultar.",
@@ -107,6 +121,31 @@
       "description": "Cantidad máxima de registros a extraer. Déjalo vacío para extraer sin límite.",
       "minimum": 1,
       "editor": "number"
+    },
+    "breakdownBy": {
+      "title": "Desglose adicional (opcional)",
+      "type": "string",
+      "description": "Agrega una dimensión de desglose dentro de cada entidad final. Requiere filtrar por municipalidad/ejecutora o definir maxItems.",
+      "enum": [
+        "NINGUNO",
+        "MES",
+        "TRIMESTRE",
+        "FUENTE",
+        "GENERICA",
+        "FUNCION",
+        "CATEGORIA_PRESUPUESTAL"
+      ],
+      "enumTitles": [
+        "Ninguno (resumen por entidad)",
+        "Mes",
+        "Trimestre",
+        "Fuente de Financiamiento",
+        "Genérica de gasto",
+        "Función",
+        "Categoría Presupuestal"
+      ],
+      "default": "NINGUNO",
+      "editor": "select"
     }
   },
   "required": ["route", "startYear", "endYear"]
