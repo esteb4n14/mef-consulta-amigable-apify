@@ -29,6 +29,13 @@ Si dejas los filtros vacíos, se descargará todo el nivel elegido (puede tardar
   - `departments`: ej. `["AMAZONAS"]` o `["JUNIN"]`
   - `provinces` *(requiere `departments`)*: ej. `["0101"]` o `["CHACHAPOYAS"]`
   - `municipalities` *(requiere `provinces`)*: acepta ubigeo/código o nombre parcial, ej. `["ASUNCION"]` o `["010102"]`
+
+> **Nota sobre la jerarquía territorial del Perú (`MUNICIPALIDADES` vs `GOBIERNOS_REGIONALES`):**
+> - En el portal MEF, el nivel **Municipalidades** agrupa tanto a la **Municipalidad Provincial** (196 provincias) como a las **Municipalidades Distritales** (más de 1,890 distritos; en la práctica, las municipalidades son equivalentes a los **distritos** más la provincial de cada provincia).
+> - **Jerarquía:** País (Gobierno Nacional) → Departamento / Gobierno Regional (24 departamentos + Callao) → Provincia (Municipalidad Provincial) → Distrito (Municipalidad Distrital).
+> - **Departamentos vs. Regiones:** el *Departamento* es la circunscripción geográfica; el *Gobierno Regional (GORE)* es la entidad gestora (tras el referéndum de 2005 se creó un GORE por departamento, por lo que coloquialmente se les llama "regiones").
+> - **Excepciones:** el **Callao** es Provincia Constitucional con su propio Gobierno Regional; **Lima** se divide en *Lima Metropolitana* (la Municipalidad Metropolitana de Lima cumple funciones de GORE) y *Lima Provincias* (las otras 9 provincias, administradas por el Gobierno Regional de Lima).
+> - **Diferencia de competencias:** el **Gobierno Regional** gestiona obras e infraestructura interprovincial (hospitales regionales, carreteras, UGEL/DRE, agricultura); las **Municipalidades** gestionan servicios locales cotidianos (limpieza, parques, serenazgo, licencias, arbitrios/predial y obras vecinales).
 - **Si elegiste `SECTORES` o `GOBIERNOS_REGIONALES`:**
   - `sectors`: ej. `["01"]` o `["99"]`
   - `pliegos` *(requiere `sectors`)*: ej. `["001"]` o `["440"]`
@@ -137,6 +144,8 @@ docker run --rm -v "${PWD}\storage:/tmp/storage" -e APIFY_LOCAL_STORAGE_DIR=/tmp
 ## Origen y créditos
 
 Este Actor está basado en el proyecto original [AlexEvanan/Web-Scraping-Consulta-Amigable-MEF](https://github.com/AlexEvanan/Web-Scraping-Consulta-Amigable-MEF), desarrollado por **Alex Evanan**, del cual se tomaron como base la estructura de rutas, los selectores del portal MEF y la lógica de extracción y limpieza.
+
+La adaptación a Actor de Apify, refactorización incremental, pruebas y documentación se desarrollaron usando **Google Antigravity CLI** y **Gemini**, apoyados en una arquitectura de **agentes, rules y skills** configurada en `.agents/`.
 
 ## Licencia
 
