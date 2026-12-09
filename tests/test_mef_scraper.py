@@ -404,6 +404,188 @@ def test_routes_sectores_definicion_completa() -> None:
     assert sectores["level_5"].next_level is None
 
 
+class _FakeSectoresDriver(_FakePortalDriver):
+    """Simula la navegación jerárquica de Consulta Amigable para Sectores."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.selected_sector: str | None = None
+        self.selected_pliego: str | None = None
+        self._sectors = [
+            ("tr0", "01: PRESIDENCIA CONSEJO MINISTROS"),
+            ("tr1", "10: EDUCACION"),
+        ]
+        self._pliegos = {
+            "01: PRESIDENCIA CONSEJO MINISTROS": [
+                ("tr0", "001: PRESIDENCIA DEL CONSEJO DE MINISTROS"),
+            ],
+            "10: EDUCACION": [
+                ("tr0", "010: M. DE EDUCACION"),
+            ],
+        }
+        self._sector_rows = {
+            (
+                2025,
+                "01: PRESIDENCIA CONSEJO MINISTROS",
+                "001: PRESIDENCIA DEL CONSEJO DE MINISTROS",
+            ): [
+                [
+                    "003-3: SECRETARIA GENERAL - PCM",
+                    "232,081,365",
+                    "168,511,235",
+                    "160,910,296",
+                    "160,650,840",
+                    "160,467,484",
+                    "160,465,701",
+                    "160,313,049",
+                    "95.2",
+                ],
+                [
+                    "001-0001: PCM EXTRA",
+                    "100",
+                    "200",
+                    "150",
+                    "140",
+                    "130",
+                    "120",
+                    "110",
+                    "60.0",
+                ],
+            ],
+        }
+
+    def find_element(self, by: str, value: str) -> _FakeElement:
+        if (by, value) == ("id", "ctl00_CPH1_Mt0") and self.current_view == "ejecutoras":
+            top = [
+                _FakeElement(""),
+                _FakeElement("Unidad Ejecutora"),
+                _FakeElement("PIA"),
+                _FakeElement("PIM"),
+                _FakeElement("Certificación"),
+                _FakeElement("Compromiso Anual"),
+                _FakeElement("Ejecución", attrs={"colspan": "4"}),
+            ]
+            bottom = [
+                _FakeElement("Atención de Compromiso Mensual"),
+                _FakeElement("Devengado"),
+                _FakeElement("Girado"),
+                _FakeElement("Avance %"),
+            ]
+            return _FakeElement(
+                children={
+                    ("xpath", ".//tr[1]/td | .//tr[1]/th"): top,
+                    ("xpath", ".//tr[2]/td | .//tr[2]/th"): bottom,
+                }
+            )
+        return super().find_element(by, value)
+
+    def find_elements(self, by: str, value: str) -> list[_FakeElement]:
+        if (by, value) == ("xpath", "//tr[starts-with(@id, 'tr')]"):
+            if self.current_view == "sectors":
+                return [
+                    _FakeElement(
+                        attrs={"id": row_id},
+                        children={("xpath", "./td[2]"): [_FakeElement(name)]},
+                    )
+                    for row_id, name in self._sectors
+                ]
+            if self.current_view == "pliegos":
+                pliegos = self._pliegos.get(self.selected_sector or "", [])
+                return [
+                    _FakeElement(
+                        attrs={"id": row_id},
+                        children={("xpath", "./td[2]"): [_FakeElement(name)]},
+                    )
+                    for row_id, name in pliegos
+                ]
+        if (by, value) == ("css selector", "table.Data tr[id^='tr']") and self.current_view == "ejecutoras":
+            rows = self._sector_rows.get(
+                (self.selected_year, self.selected_sector or "", self.selected_pliego or ""),
+                [],
+            )
+            return [
+                _FakeElement(
+                    children={
+                        ("tag name", "td"): [_FakeElement("")]
+                        + [_FakeElement(cell) for cell in row]
+                    }
+                )
+                for row in rows
+            ]
+        return []
+
+    def click_id(self, element_id: str) -> None:
+        transitions = {
+            "ctl00_CPH1_BtnTipoGobierno": lambda: setattr(self, "current_view", "tipo_gob"),
+            "ctl00_CPH1_RptData_ctl01_TD0": lambda: setattr(self, "current_view", "gob_nacional"),
+            "ctl00_CPH1_BtnSector": lambda: setattr(self, "current_view", "sectors"),
+            "ctl00_CPH1_BtnPliego": lambda: setattr(self, "current_view", "pliegos"),
+            "ctl00_CPH1_BtnEjecutora": lambda: setattr(self, "current_view", "ejecutoras"),
+        }
+        if element_id in transitions:
+            transitions[element_id]()
+            return
+        if element_id.startswith("tr") and self.current_view == "sectors":
+            idx = int(element_id[2:])
+            self.selected_sector = self._sectors[idx][1]
+            self._push_view("sector_selected")
+            return
+        if element_id.startswith("tr") and self.current_view == "pliegos":
+            idx = int(element_id[2:])
+            self.selected_pliego = self._pliegos[self.selected_sector or ""][idx][1]
+            self._push_view("pliego_selected")
+            return
+        raise AssertionError(f"Unexpected click {element_id} in view {self.current_view}")
+
+
+def test_extract_route_sectores_e2e_con_unidad_ejecutora(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from src.cleaner import clean_batch
+    from src.mef_scraper import extract_route
+
+    driver = _FakeSectoresDriver()
+    batches: list[list[dict[str, str | int]]] = []
+
+    monkeypatch.setattr(mef_scraper, "switch_to_frame", lambda d, f, timeout=15: None)
+    monkeypatch.setattr(
+        mef_scraper,
+        "click_on_element",
+        lambda d, elem_id, timeout=15, max_retries=3: d.click_id(elem_id),
+    )
+    monkeypatch.setattr(
+        mef_scraper,
+        "get_available_years",
+        lambda d, elem_id, timeout=15: [2024, 2025],
+    )
+    monkeypatch.setattr(
+        mef_scraper,
+        "select_dropdown_option",
+        lambda d, elem_id, opt, timeout=15, max_retries=3: d.select_year(opt),
+    )
+
+    config = ActorConfig(
+        route="SECTORES",
+        start_year=2025,
+        end_year=2025,
+        sectors=("01",),
+        pliegos=("001",),
+        max_items=1,
+    )
+    records = extract_route(driver, config, on_batch=batches.append)
+
+    assert len(records) == 1
+    assert len(batches) == 1
+    assert records[0]["Sector"] == "01: PRESIDENCIA CONSEJO MINISTROS"
+    assert records[0]["Pliego"] == "001: PRESIDENCIA DEL CONSEJO DE MINISTROS"
+    assert records[0]["Unidad Ejecutora"] == "003-3: SECRETARIA GENERAL - PCM"
+
+    cleaned = clean_batch(records, "SECTORES")
+    assert cleaned[0]["Ejecutora_Codigo"] == "003-3"
+    assert cleaned[0]["Ejecutora_Nombre"] == "SECRETARIA GENERAL - PCM"
+    assert cleaned[0]["PIA"] == 232081365.0
+
+
 def test_extract_route_rechaza_anio_no_disponible_en_portal(monkeypatch: Any) -> None:
     from src.mef_scraper import extract_route
 

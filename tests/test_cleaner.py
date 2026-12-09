@@ -56,18 +56,30 @@ def test_clean_batch_sectores() -> None:
             "Año": 2025,
             "Sector": "01: PRESIDENCIA DEL CONSEJO DE MINISTROS",
             "Pliego": "001: PRESIDENCIA DEL CONSEJO DE MINISTROS",
-            "Ejecutora": "001-0001: PRESIDENCIA DEL CONSEJO DE MINISTROS",
+            "Unidad Ejecutora": "003-3: SECRETARIA GENERAL - PCM",
             "PIA": "100,000",
             "Avance %": "75.0",
-        }
+        },
+        {
+            "Año": 2025,
+            "Sector": "01: PRESIDENCIA DEL CONSEJO DE MINISTROS",
+            "Pliego": "001: PRESIDENCIA DEL CONSEJO DE MINISTROS",
+            "Ejecutora": "001-0001: PRESIDENCIA DEL CONSEJO DE MINISTROS",
+            "PIA": "50,000",
+            "Avance %": "50.0",
+        },
     ]
 
     cleaned = clean_batch(batch, "SECTORES")
 
-    assert len(cleaned) == 1
+    assert len(cleaned) == 2
     assert "Sector" not in cleaned[0]
+    assert "Unidad Ejecutora" not in cleaned[0]
     assert cleaned[0]["Sector_Codigo"] == "01"
     assert cleaned[0]["Pliego_Codigo"] == "001"
-    assert cleaned[0]["Ejecutora_Codigo"] == "001-0001"
+    assert cleaned[0]["Ejecutora_Codigo"] == "003-3"
+    assert cleaned[0]["Ejecutora_Nombre"] == "SECRETARIA GENERAL - PCM"
     assert cleaned[0]["PIA"] == 100000.0
     assert cleaned[0]["Avance %"] == 75.0
+    assert "Ejecutora" not in cleaned[1]
+    assert cleaned[1]["Ejecutora_Codigo"] == "001-0001"

@@ -13,9 +13,18 @@ NUMERIC_COLUMNS: tuple[str, ...] = (
     "Avance %",
 )
 
-SPLIT_FIELDS_BY_ROUTE: dict[str, tuple[str, ...]] = {
-    "MUNICIPALIDADES": ("Departamento", "Provincia", "Municipalidad"),
-    "SECTORES": ("Sector", "Pliego", "Ejecutora"),
+SPLIT_FIELDS_BY_ROUTE: dict[str, tuple[tuple[str, str], ...]] = {
+    "MUNICIPALIDADES": (
+        ("Departamento", "Departamento"),
+        ("Provincia", "Provincia"),
+        ("Municipalidad", "Municipalidad"),
+    ),
+    "SECTORES": (
+        ("Sector", "Sector"),
+        ("Pliego", "Pliego"),
+        ("Unidad Ejecutora", "Ejecutora"),
+        ("Ejecutora", "Ejecutora"),
+    ),
 }
 
 
@@ -49,12 +58,12 @@ def clean_record(record: dict[str, Any], route: str) -> dict[str, Any]:
     """Normaliza un registro reemplazando columnas compuestas y convirtiendo montos."""
     cleaned = dict(record)
 
-    for field in SPLIT_FIELDS_BY_ROUTE.get(route, ()):
-        if field in cleaned:
-            raw_value = cleaned.pop(field)
+    for source_field, target_prefix in SPLIT_FIELDS_BY_ROUTE.get(route, ()):
+        if source_field in cleaned:
+            raw_value = cleaned.pop(source_field)
             code, name = split_code_and_name(raw_value)
-            cleaned[f"{field}_Codigo"] = code
-            cleaned[f"{field}_Nombre"] = name
+            cleaned[f"{target_prefix}_Codigo"] = code
+            cleaned[f"{target_prefix}_Nombre"] = name
 
     for col in NUMERIC_COLUMNS:
         if col in cleaned:

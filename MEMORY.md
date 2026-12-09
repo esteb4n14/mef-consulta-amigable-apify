@@ -34,13 +34,12 @@ Adaptar el repositorio `AlexEvanan/Web-Scraping-Consulta-Amigable-MEF` para conv
 - Se recomienda conservar Selenium inicialmente dentro de Docker Apify para reutilizar selectores y lógica validada antes de evaluar migraciones (sin decisión definitiva cerrada hasta probar compatibilidad).
 - La auditoría técnica inicial (`MEF-00`) quedó completada y aprobada sin modificar el código original.
 
-## Hipótesis y aspectos por verificar
+## Hipótesis y aspectos por verificar (Fase 5 y 6)
 
-- Compatibilidad real de Selenium + Chrome/ChromeDriver con la imagen Docker de Apify y Python 3.13.
-- Vigencia actual de selectores (`frame0`, `ctl00_CPH1_*`, filas `tr{i}`) y comportamiento de `driver.back()` en el portal MEF en vivo.
-- Formato final de los registros y estrategia de publicación incremental en Dataset de Apify.
-- Parámetros definitivos que deben exponerse en el formulario de entrada del Actor.
-- Dependencias definitivas fijadas y verificadas en Python 3.13.
+- Comportamiento real del portal al cambiar de año en consultas multi-año y selector exacto del botón `Reiniciar` (para `MEF-11`).
+- Selectores exactos de la fila `R: GOBIERNOS REGIONALES` y su navegación `Sector → Pliego → Ejecutora` en vivo (para `MEF-14`).
+- Selector exacto del dropdown global `Actividad / Proyecto`, ubicación DOM de la nota `Última actualización` y equivalencia entre `/transparencia/mensual/` y `/transparencia/Navegador/default.aspx` (para `MEF-15`).
+- Selectores exactos de los botones de dimensiones adicionales (`Mes`, `Trimestre`, `Fuente`, `Genérica`, `Función`, `Categoría Presupuestal`) y posible paginación en tablas grandes (para `MEF-16`).
 
 ## Hallazgos técnicos confirmados (auditoría MEF-00)
 
@@ -96,3 +95,21 @@ Adaptar el repositorio `AlexEvanan/Web-Scraping-Consulta-Amigable-MEF` para conv
 - Se agregó la sección **Origen y créditos** en `README.md` referenciando el repositorio original `AlexEvanan/Web-Scraping-Consulta-Amigable-MEF` (commit `7310a1b`).
 - Se creó `.actor/output_schema.json` y se enlazó en `.actor/actor.json` (`"output": "./output_schema.json"`, commit `b06ad95`).
 - Se corrigió `.actor/output_schema.json` reemplazando `actorSpecification` por `"actorOutputSchemaVersion": 1` con estructura raíz `"type": "object"` y `"properties"` para cumplir con la validación de Apify al importar desde GitHub (commit `819bedc`).
+
+### 2026-12-08 — Auditoría de código actual y análisis del Manual Oficial MEF
+- Se clonó el repositorio publicado en `C:\Users\esteb\Desktop\git\mef-consulta-amigable-apify`.
+- Se analizó el manual oficial `MU_CA_seguimiento_ejecucion_ppto.pdf` (20 págs.) contrastándolo con todo el código en `src/`, `tests/` y `.actor/`.
+- **Errores/debilidades confirmados en la base actual (prioridad previa a nuevas features):**
+  1. `src/cleaner.py` busca `"Ejecutora"` pero el portal MEF real (y Manual pág. 8 Fig. 06) devuelve `"Unidad Ejecutora"`, dejando vacías `Ejecutora_Codigo`/`Ejecutora_Nombre` en `SECTORES`.
+  2. `tests/test_mef_scraper.py` no ejecuta `extract_route()` E2E para `SECTORES`.
+  3. `src/routes.py` selecciona Nivel de Gobierno por índice fijo (`ctl01`/`ctl02`), pero el manual (Fig. 01 vs Fig. 03) evidencia que el orden de `E`, `M`, `R` cambia.
+  4. `src/mef_scraper.py` no reinicia limpiamente el árbol entre años en extracciones multi-año (`startYear < endYear`), no usa `WebDriverWait` antes de `extract_table_data()` (riesgo de omisión silenciosa), no reintenta lecturas tras `driver.back()`, y `get_final_headers()`/`get_available_years()` carecen de validaciones defensivas.
+  5. `matches_filter()` distingue tildes (`JUNÍN` ≠ `JUNIN`); `src/main.py` llama `set_status_message()` en cada lote sin throttling y no protege `driver.quit()` en `finally`; `src/browser.py` no fija `page_load_timeout`; `input_config.py` tiene `DEFAULT_YEAR=2025` y permite `< 2007` en Gobiernos Locales (Manual pág. 4).
+- **Nuevos requerimientos identificados del Manual MEF (Fase 6):**
+  - Filtro de entidad final (`municipalities`/`ejecutoras`), 3er nivel de gobierno (`GOBIERNOS_REGIONALES`), filtro global `Actividad / Proyecto`, fecha de actualización del portal + verificación `/Navegador/` vs `/mensual/` + glosario oficial (pág. 20), y desglose opcional de 1 dimensión (`MES`, `TRIMESTRE`, `FUENTE`, `GENERICA`, `FUNCION`, `CATEGORIA_PRESUPUESTAL`).
+- **Plan registrado en `backlog.md`:** Fase 5 (`MEF-10` a `MEF-12`, estabilización de base primero) y Fase 6 (`MEF-13` a `MEF-16`, nuevos requerimientos).
+- Se implementó `MEF-10` (normalización de `Unidad Ejecutora` y cobertura E2E de `SECTORES`):
+  - `src/cleaner.py` mapea `(source_field, target_prefix)` para dividir tanto `"Unidad Ejecutora"` como `"Ejecutora"` en `Ejecutora_Codigo` / `Ejecutora_Nombre`.
+  - Se añadieron pruebas en `tests/test_cleaner.py`, `tests/test_main.py` y prueba E2E de `extract_route()` para `SECTORES` en `tests/test_mef_scraper.py`.
+  - Verificado con `py -3.13 -m pytest -v` (`55 passed in 2.05s`, Python 3.13.17).
+- Siguiente paso: refinar e implementar `MEF-11`.

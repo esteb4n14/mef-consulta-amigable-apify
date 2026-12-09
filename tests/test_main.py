@@ -158,7 +158,7 @@ async def test_run_with_actor_sectores_publica_lotes() -> None:
                     "Año": 2025,
                     "Sector": "01: PRESIDENCIA DEL CONSEJO DE MINISTROS",
                     "Pliego": "001: PRESIDENCIA DEL CONSEJO DE MINISTROS",
-                    "Ejecutora": "001-0001: PRESIDENCIA DEL CONSEJO DE MINISTROS",
+                    "Unidad Ejecutora": "003-3: SECRETARIA GENERAL - PCM",
                 }
             ]
         )
@@ -173,6 +173,8 @@ async def test_run_with_actor_sectores_publica_lotes() -> None:
     assert total == 1
     assert len(actor.pushed_batches) == 1
     assert actor.pushed_batches[0][0]["Sector_Codigo"] == "01"
+    assert actor.pushed_batches[0][0]["Ejecutora_Codigo"] == "003-3"
+    assert actor.pushed_batches[0][0]["Ejecutora_Nombre"] == "SECRETARIA GENERAL - PCM"
     assert fake_driver.quit_called is True
     assert actor.failed_messages == []
     assert any("SECTORES" in msg for msg in actor.status_messages)
