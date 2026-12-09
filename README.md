@@ -59,7 +59,7 @@ Cada registro publicado en el Dataset se normaliza por lote:
   - `SECTORES` y `GOBIERNOS_REGIONALES`: `Sector_Codigo`, `Sector_Nombre`, `Pliego_Codigo`, `Pliego_Nombre`, `Ejecutora_Codigo`, `Ejecutora_Nombre`.
 - `Año` (`integer`), `Moneda` (`string`, `"PEN"` — Soles) y `Fecha_Actualizacion_Portal` (`string` o `null`, fecha de corte informada por el portal MEF).
 - Columna de desglose opcional (según `breakdownBy`): `Mes`, `Trimestre`, `Fuente de Financiamiento`, `Genérica`, `Función` o `Categoría Presupuestal`.
-- Montos y avance (`number` o `null` si está vacío, expresados en Soles / PEN): `PIA`, `PIM`, `Certificación`, `Compromiso Anual`, `Atención de Compromiso Mensual`, `Devengado`, `Girado`, `Avance %`.
+- Montos y avance (`number` o `null` si está vacío, expresados en Soles / PEN como números puros sin comas ni símbolo de moneda para facilitar su uso en Excel/BI): `PIA`, `PIM`, `Certificación`, `Compromiso Anual`, `Atención de Compromiso Mensual`, `Devengado`, `Girado`, `Avance %`. Todos estos campos se muestran también en la vista `overview` del Dataset en Apify.
 
 ### Glosario presupuestal oficial (MEF)
 
